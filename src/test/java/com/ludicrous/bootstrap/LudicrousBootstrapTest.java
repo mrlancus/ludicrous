@@ -23,8 +23,12 @@ class LudicrousBootstrapTest {
             LudicrousBootstrap.evaluateModuleState(OptimizationModule.HOPPER_INVENTORY_CACHING)
         );
         assertEquals(
-            ModuleRuntimeState.CONFIGURED_UPCOMING,
+            ModuleRuntimeState.ACTIVE,
             LudicrousBootstrap.evaluateModuleState(OptimizationModule.BLOCKSTATE_TABLE_DEDUP)
+        );
+        assertEquals(
+            ModuleRuntimeState.CONFIGURED_UPCOMING,
+            LudicrousBootstrap.evaluateModuleState(OptimizationModule.ASYNC_CHUNK_REGION_IO)
         );
 
         String report = LudicrousBootstrap.buildDiagnosticsReport();

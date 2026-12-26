@@ -29,6 +29,7 @@
       "com.ludicrous.client.compat.LudicrousModMenuApi"
     ]
   },
+  "accessWidener": "ludicrous.accesswidener",
   "mixins": [
     "ludicrous.mixins.json"
   ],

@@ -4,7 +4,13 @@
   "package": "com.ludicrous.mixin",
   "compatibilityLevel": "JAVA_25",
   "plugin": "com.ludicrous.bootstrap.LudicrousMixinPlugin",
-  "mixins": [],
+  "mixins": [
+    "common.memory.blockstate.BlockStateCacheViewMixin",
+    "common.memory.blockstate.BlockStateDeduplicationMixin",
+    "common.memory.alloc.VoxelShapeAllocationMixin",
+    "common.math.voxel.VoxelShapeFastCollideMixin",
+    "common.math.trig.MthCompactTrigMixin"
+  ],
   "client": [
     "client.tick.lightmap.LightmapCacheMixin",
     "client.tick.debug.DebugRendererSkipMixin",

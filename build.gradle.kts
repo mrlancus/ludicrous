@@ -16,6 +16,10 @@ base {
     archivesName.set(archivesBaseName)
 }
 
+loom {
+    accessWidenerPath.set(file("src/main/resources/ludicrous.accesswidener"))
+}
+
 repositories {
     maven("https://maven.fabricmc.net/") {
         name = "Fabric"

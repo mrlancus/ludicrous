@@ -32,6 +32,7 @@ public final class LudicrousRuntimeMetrics {
     private final LongAdder cachedHologramDraws = new LongAdder();
     private final LongAdder skippedIdleHopperTicks = new LongAdder();
     private final LongAdder skippedEmptyRandomTickSections = new LongAdder();
+    private final LongAdder deduplicatedBlockStateObjects = new LongAdder();
 
     private volatile ThrottleState throttleState = ThrottleState.NORMAL;
     private volatile int activeFpsCap = 0;
@@ -47,6 +48,7 @@ public final class LudicrousRuntimeMetrics {
         long cachedHologramDraws,
         long skippedIdleHopperTicks,
         long skippedEmptyRandomTickSections,
+        long deduplicatedBlockStateObjects,
         ThrottleState throttleState,
         int activeFpsCap,
         int governedWorkerThreads
@@ -60,10 +62,11 @@ public final class LudicrousRuntimeMetrics {
         }
 
         public String f3CompactSummary() {
-            return "LM-Skip:%d (%.0f%%) | Dbg-Skip:%d | Culled E:%d BE:%d P:%d".formatted(
+            return "LM-Skip:%d (%.0f%%) | Dbg-Skip:%d | Dedup:%d | Culled E:%d BE:%d P:%d".formatted(
                 skippedLightmapUpdates,
                 lightmapSkipPercent(),
                 skippedIdleDebugDispatches,
+                deduplicatedBlockStateObjects,
                 culledEntities,
                 culledBlockEntities,
                 culledParticles
@@ -107,6 +110,10 @@ public final class LudicrousRuntimeMetrics {
         skippedEmptyRandomTickSections.increment();
     }
 
+    public void recordDeduplicatedBlockStateObject() {
+        deduplicatedBlockStateObjects.increment();
+    }
+
     public void updateThrottleState(ThrottleState state, int fpsCap) {
         this.throttleState = state == null ? ThrottleState.NORMAL : state;
         this.activeFpsCap = fpsCap;
@@ -127,6 +134,7 @@ public final class LudicrousRuntimeMetrics {
             cachedHologramDraws.sum(),
             skippedIdleHopperTicks.sum(),
             skippedEmptyRandomTickSections.sum(),
+            deduplicatedBlockStateObjects.sum(),
             throttleState,
             activeFpsCap,
             governedWorkerThreads
@@ -143,6 +151,7 @@ public final class LudicrousRuntimeMetrics {
         cachedHologramDraws.reset();
         skippedIdleHopperTicks.reset();
         skippedEmptyRandomTickSections.reset();
+        deduplicatedBlockStateObjects.reset();
         throttleState = ThrottleState.NORMAL;
         activeFpsCap = 0;
         governedWorkerThreads = 0;
