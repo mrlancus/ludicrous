@@ -42,6 +42,9 @@ public abstract class HopperStateCacheMixin {
 
     @Inject(method = "inventoryFull", at = @At("HEAD"), cancellable = true)
     private void ludicrous$returnCachedInventoryFull(CallbackInfoReturnable<Boolean> cir) {
+        if (!LudicrousBootstrap.isMasterEnabled()) {
+            return;
+        }
         long ver = ((InventoryChangeTracker) this).ludicrous$getChangeVersion();
         if (ver == this.ludicrous$cachedFullVersion) {
             LudicrousBootstrap.metrics().recordSkippedIdleHopperTick();

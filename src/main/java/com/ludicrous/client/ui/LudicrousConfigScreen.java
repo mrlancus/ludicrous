@@ -183,13 +183,20 @@ public final class LudicrousConfigScreen extends Screen {
         Button saveBtn = Button.builder(
             Component.translatable("screen.ludicrous.done"),
             btn -> {
+                LudicrousConfig previous = LudicrousBootstrap.config();
+                boolean needsChunkReload = previous.general.masterEnabled != this.workingConfig.general.masterEnabled
+                    || previous.culling.leafCullingMode != this.workingConfig.culling.leafCullingMode;
                 LudicrousBootstrap.saveUpdatedConfig(this.workingConfig);
+                if (needsChunkReload) {
+                    com.ludicrous.client.culling.AsyncOcclusionManager.clearCaches();
+                    LudicrousClient.reloadWorldChunksIfLoaded();
+                }
                 onClose();
             }
         )
             .bounds(footerLeft + diagW + btnGap + cancelW + btnGap, footerY, saveW, 20)
             .tooltip(Tooltip.create(Component.literal(
-                "Saves settings to config/ludicrous.json. Mixin-level toggles take full effect on next launch."
+                "Saves settings to config/ludicrous.json. Visual & culling toggles apply immediately (auto-reloads chunks if leaf culling changed)."
             )))
             .build();
         this.addRenderableWidget(saveBtn);
@@ -424,6 +431,27 @@ public final class LudicrousConfigScreen extends Screen {
             () -> workingConfig.general.showHudOverlay,
             val -> workingConfig.general.showHudOverlay = val,
             false
+        );
+
+        CycleButton<com.ludicrous.config.QuickToggleKey> hotkeyBtn = CycleButton.<com.ludicrous.config.QuickToggleKey>builder(
+            key -> Component.literal(key.displayName()),
+            () -> workingConfig.general.liveToggleKey
+        )
+            .withValues(com.ludicrous.config.QuickToggleKey.values())
+            .displayOnlyValue()
+            .withTooltip(k -> Tooltip.create(Component.literal(
+                "In-game hotkey to instantly flip Ludicrous ON/OFF and refresh chunks for live A/B FPS comparison without restarting."
+            )))
+            .create(0, 0, 96, 20, Component.literal("Live A/B Key"), (button, value) -> {
+                workingConfig.general.liveToggleKey = value;
+                rebuildUiPreservingScroll(true);
+            });
+        listWidget.addOptionRow(
+            "Live A/B Toggle Hotkey",
+            "Press in-game to toggle Ludicrous ON/OFF immediately without restarting (auto-reloads chunks).",
+            workingConfig.general.liveToggleKey.isEnabled() ? workingConfig.general.liveToggleKey.displayName() : "OFF",
+            0xFF66F2E0,
+            hotkeyBtn
         );
 
         addBooleanSettingRow(

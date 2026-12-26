@@ -31,7 +31,9 @@ public final class ServerLevelRandomTickMixin {
         int localY,
         int localZ
     ) {
-        if (section instanceof RandomTickSectionView view && view.ludicrous$isRandomTickBitmaskReady()) {
+        if (LudicrousBootstrap.isMasterEnabled()
+            && section instanceof RandomTickSectionView view
+            && view.ludicrous$isRandomTickBitmaskReady()) {
             if (!view.ludicrous$mayRandomTickAt(localX, localY, localZ)) {
                 LudicrousBootstrap.metrics().recordSkippedEmptyRandomTickSection();
                 return Blocks.AIR.defaultBlockState();

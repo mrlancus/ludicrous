@@ -55,6 +55,7 @@ class LudicrousConfigTest {
         assertTrue(Files.exists(file));
         LudicrousConfig reloaded = LudicrousConfig.load(file, PerformancePreset.BALANCED);
         assertEquals(PerformancePreset.HYPIXEL, reloaded.general.preset);
+        assertEquals(QuickToggleKey.F9, reloaded.general.liveToggleKey);
         assertEquals(60, reloaded.tick.unfocusedFpsLimit);
         assertEquals(1, reloaded.tick.minimizedFpsLimit);
         assertEquals(2, reloaded.culling.closeSafetyRadius);

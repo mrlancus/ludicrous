@@ -33,7 +33,7 @@ public abstract class PoiManagerCacheMixin {
         BlockPos pos,
         CallbackInfoReturnable<Boolean> cir
     ) {
-        if (typeKey == null || pos == null) {
+        if (!com.ludicrous.bootstrap.LudicrousBootstrap.isMasterEnabled() || typeKey == null || pos == null) {
             return;
         }
         Boolean cached = this.ludicrous$poiCache.get(typeKey, pos.asLong());

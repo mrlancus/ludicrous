@@ -37,6 +37,7 @@
     "client.render.blockentity.StaticChestFastPathMixin",
     "client.ui.DebugScreenOverlayMixin",
     "client.ui.HudOverlayMixin",
+    "client.ui.LiveToggleHotkeyMixin",
     "client.ui.OptionsScreenShortcutMixin"
   ],
   "server": [],

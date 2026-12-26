@@ -36,15 +36,20 @@ public final class HudOverlayMixin {
         }
 
         Font font = mc.font;
+        int fps = mc.getFps();
         String text;
         int accentColor;
         if (!cfg.general.masterEnabled) {
-            text = "Ludicrous [PAUSED]";
-            accentColor = 0xFFFF6666;
+            String keyHint = cfg.general.liveToggleKey.isEnabled()
+                ? " (" + cfg.general.liveToggleKey.displayName() + " to resume)"
+                : "";
+            text = "Ludicrous [PAUSED] • " + fps + " FPS" + keyHint;
+            accentColor = 0xFFFFAA44;
         } else {
             LudicrousRuntimeMetrics.Snapshot snap = LudicrousBootstrap.metrics().snapshot();
-            text = "Ludicrous [%s] • E:%d BE:%d P:%d • Holo:%d • LM:%.0f%%".formatted(
+            text = "Ludicrous [%s] • %d FPS • E:%d BE:%d P:%d • Holo:%d • LM:%.0f%%".formatted(
                 LudicrousBootstrap.effectivePreset().displayName(),
+                fps,
                 snap.culledEntities(),
                 snap.culledBlockEntities(),
                 snap.culledParticles(),

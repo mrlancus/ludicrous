@@ -22,6 +22,7 @@ public final class LudicrousBootstrap {
     private static volatile CompatMatrix.CompatReport compatReport;
     private static volatile LudicrousConfig config;
     private static volatile Path configPath;
+    private static volatile boolean masterEnabled = true;
     private static final LudicrousRuntimeMetrics METRICS = new LudicrousRuntimeMetrics();
 
     private LudicrousBootstrap() {
@@ -52,6 +53,7 @@ public final class LudicrousBootstrap {
         compatReport = CompatMatrix.evaluate(loadedModIds);
         configPath = targetConfigPath;
         config = LudicrousConfig.load(targetConfigPath, hardwareProfile.recommendedPreset());
+        masterEnabled = config.general.masterEnabled;
         initialized = true;
 
         logStartupBanner();
@@ -59,6 +61,10 @@ public final class LudicrousBootstrap {
 
     public static boolean isInitialized() {
         return initialized;
+    }
+
+    public static boolean isMasterEnabled() {
+        return masterEnabled;
     }
 
     public static HardwareProfile hardwareProfile() {
@@ -106,9 +112,11 @@ public final class LudicrousBootstrap {
         ensureInitialized();
         updated.sanitize();
         config = updated;
+        masterEnabled = config.general.masterEnabled;
         config.save(configPath);
         LudicrousConstants.LOGGER.info(
-            "Saved Ludicrous config (preset={} -> effective={})",
+            "Saved Ludicrous config (master={} | preset={} -> effective={})",
+            masterEnabled ? "ON" : "OFF",
             config.general.preset,
             effectivePreset()
         );

@@ -44,6 +44,7 @@ public final class LudicrousConfig {
         public boolean showF3DebugLine = true;
         public boolean showHudOverlay = false;
         public boolean verboseStartupLog = false;
+        public QuickToggleKey liveToggleKey = QuickToggleKey.F9;
 
         public GeneralSettings copy() {
             GeneralSettings c = new GeneralSettings();
@@ -53,6 +54,7 @@ public final class LudicrousConfig {
             c.showF3DebugLine = this.showF3DebugLine;
             c.showHudOverlay = this.showHudOverlay;
             c.verboseStartupLog = this.verboseStartupLog;
+            c.liveToggleKey = this.liveToggleKey;
             return c;
         }
     }
@@ -447,6 +449,7 @@ public final class LudicrousConfig {
         if (server == null) server = new ServerSettings();
 
         if (general.preset == null) general.preset = PerformancePreset.AUTO;
+        if (general.liveToggleKey == null) general.liveToggleKey = QuickToggleKey.F9;
         if (culling.leafCullingMode == null) culling.leafCullingMode = LeafCullingMode.CHECKERED;
 
         schemaVersion = CURRENT_SCHEMA_VERSION;

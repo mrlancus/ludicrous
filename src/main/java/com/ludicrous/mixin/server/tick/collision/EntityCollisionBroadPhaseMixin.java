@@ -33,6 +33,9 @@ public interface EntityCollisionBroadPhaseMixin {
         AABB box,
         CallbackInfoReturnable<List<VoxelShape>> cir
     ) {
+        if (!com.ludicrous.bootstrap.LudicrousBootstrap.isMasterEnabled()) {
+            return;
+        }
         if (box.getSize() < 1.0E-7) {
             cir.setReturnValue(List.of());
             return;
