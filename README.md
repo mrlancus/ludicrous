@@ -30,8 +30,9 @@ To launch the dev environments:
 ./gradlew runServer
 ```
 
-## Planning Documents
+## Documentation & Standards
 
+- [**Naming Conventions & Project Standards (`docs/NAMING_CONVENTIONS.md`)**](docs/NAMING_CONVENTIONS.md) — Canonical naming rules for versions, tags, JAR filenames, packages, mixins (`ludicrous$` prefixes), config keys, threads, localization, and Git commits.
 - [**v1 Implementation Plan (`docs/V1_IMPLEMENTATION_PLAN.md`)**](docs/V1_IMPLEMENTATION_PLAN.md) — Exact `26.2` Fabric toolchain, minimal runtime dependencies, repository layout, and Intel Mac–first milestones (M0–M5).
 - [**Research & Architecture Blueprint (`docs/RESEARCH_BLUEPRINT.md`)**](docs/RESEARCH_BLUEPRINT.md) — Architectural decisions (`LGPL-3.0-or-later`, keeping Sodium as an optional companion), `26.2` vs `26.3` engine notes, vanilla-parity contract, auto-compatibility matrix, and Photon/Iris shader optimization research.
 
