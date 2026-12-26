@@ -2,6 +2,8 @@ package com.ludicrous.bootstrap;
 
 import com.ludicrous.config.PerformancePreset;
 
+import java.util.Locale;
+
 /**
  * Snapshot of detected host hardware, JVM memory ceiling, and active graphics backend.
  * Populated safely without touching OpenGL or client-only classes.
@@ -46,14 +48,14 @@ public final class HardwareProfile {
         PerformancePreset recommendedPreset,
         String recommendationReason
     ) {
-        this.osFamily = osFamily;
-        this.osName = osName;
-        this.osArch = osArch;
+        this.osFamily = osFamily == null ? OsFamily.OTHER : osFamily;
+        this.osName = osName == null ? "unknown" : osName;
+        this.osArch = osArch == null ? "unknown" : osArch;
         this.cpuCores = Math.max(1, cpuCores);
         this.maxHeapMb = Math.max(256, maxHeapMb);
         this.dedicatedServer = dedicatedServer;
-        this.recommendedPreset = recommendedPreset;
-        this.recommendationReason = recommendationReason;
+        this.recommendedPreset = recommendedPreset == null ? PerformancePreset.BALANCED : recommendedPreset;
+        this.recommendationReason = recommendationReason == null ? "" : recommendationReason;
         if (dedicatedServer) {
             this.graphicsBackend = "Headless (Dedicated Server)";
             this.gpuName = "N/A";
@@ -88,7 +90,7 @@ public final class HardwareProfile {
         if (osFamily != OsFamily.MACOS) {
             return false;
         }
-        String arch = osArch.toLowerCase();
+        String arch = osArch.toLowerCase(Locale.ROOT);
         return arch.contains("x86_64") || arch.contains("amd64") || arch.equals("x86");
     }
 
@@ -96,7 +98,7 @@ public final class HardwareProfile {
         if (osFamily != OsFamily.MACOS) {
             return false;
         }
-        String arch = osArch.toLowerCase();
+        String arch = osArch.toLowerCase(Locale.ROOT);
         return arch.contains("aarch64") || arch.contains("arm64");
     }
 

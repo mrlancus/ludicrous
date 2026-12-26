@@ -9,16 +9,33 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Optional compact top-left live HUD pill rendered strictly through Minecraft 26.2's
- * {@link GuiGraphicsExtractor} (Blaze3D-only). Hidden automatically when F3 is open or HUD is hidden.
+ * {@link GuiGraphicsExtractor} (Blaze3D-only). Throttles string formatting to 4 Hz so enabling
+ * the telemetry pill adds virtually zero CPU/GC overhead (Audit L6).
  */
 @Mixin(Hud.class)
 public final class HudOverlayMixin {
+    @Unique
+    private static final long LUDICROUS_PILL_REFRESH_MS = 250L;
+    @Unique
+    private long ludicrous$lastPillUpdateMs;
+    @Unique
+    private String ludicrous$cachedPillText = "";
+    @Unique
+    private int ludicrous$cachedPillWidth;
+    @Unique
+    private int ludicrous$cachedAccentColor = 0xFF34D8C5;
+    @Unique
+    private boolean ludicrous$lastMasterState = true;
+    @Unique
+    private int ludicrous$lastFontEpoch = -1;
+
     @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void ludicrous$extractLiveHudPill(
         GuiGraphicsExtractor graphics,
@@ -36,39 +53,49 @@ public final class HudOverlayMixin {
         }
 
         Font font = mc.font;
-        int fps = mc.getFps();
-        String text;
-        int accentColor;
-        if (!cfg.general.masterEnabled) {
-            String keyHint = cfg.general.liveToggleKey.isEnabled()
-                ? " (" + cfg.general.liveToggleKey.displayName() + " to resume)"
-                : "";
-            text = "Ludicrous [PAUSED] • " + fps + " FPS" + keyHint;
-            accentColor = 0xFFFFAA44;
-        } else {
-            LudicrousRuntimeMetrics.Snapshot snap = LudicrousBootstrap.metrics().snapshot();
-            text = "Ludicrous [%s] • %d FPS • E:%d BE:%d P:%d • Holo:%d • LM:%.0f%%".formatted(
-                LudicrousBootstrap.effectivePreset().displayName(),
-                fps,
-                snap.culledEntities(),
-                snap.culledBlockEntities(),
-                snap.culledParticles(),
-                snap.cachedHologramDraws(),
-                snap.lightmapSkipPercent()
-            );
-            accentColor = 0xFF34D8C5;
+        long now = System.currentTimeMillis();
+        int fontEpoch = LudicrousBootstrap.fontReloadEpoch();
+        boolean master = cfg.general.masterEnabled;
+        if (now - this.ludicrous$lastPillUpdateMs >= LUDICROUS_PILL_REFRESH_MS
+            || master != this.ludicrous$lastMasterState
+            || fontEpoch != this.ludicrous$lastFontEpoch
+            || this.ludicrous$cachedPillText.isEmpty()) {
+            this.ludicrous$lastPillUpdateMs = now;
+            this.ludicrous$lastMasterState = master;
+            this.ludicrous$lastFontEpoch = fontEpoch;
+            int fps = mc.getFps();
+            if (!master) {
+                String keyHint = cfg.general.liveToggleKey.isEnabled()
+                    ? " (" + cfg.general.liveToggleKey.displayName() + " to resume)"
+                    : "";
+                this.ludicrous$cachedPillText = "Ludicrous [PAUSED] • " + fps + " FPS" + keyHint;
+                this.ludicrous$cachedAccentColor = 0xFFFFAA44;
+            } else {
+                LudicrousRuntimeMetrics.Snapshot snap = LudicrousBootstrap.metrics().snapshot();
+                this.ludicrous$cachedPillText = "Ludicrous [%s] • %d FPS • E:%d BE:%d P:%d • Txt:%d • LM:%.0f%%".formatted(
+                    LudicrousBootstrap.effectivePreset().displayName(),
+                    fps,
+                    snap.culledEntities(),
+                    snap.totalCulledBlockEntities(),
+                    snap.culledParticles(),
+                    snap.totalCachedTextDraws(),
+                    snap.lightmapSkipPercent()
+                );
+                this.ludicrous$cachedAccentColor = 0xFF34D8C5;
+            }
+            this.ludicrous$cachedPillWidth = font.width(this.ludicrous$cachedPillText);
         }
 
         int padX = 5;
         int padY = 3;
         int x = 6;
         int y = 6;
-        int w = font.width(text) + padX * 2 + 3;
+        int w = this.ludicrous$cachedPillWidth + padX * 2 + 3;
         int h = font.lineHeight + padY * 2;
 
         graphics.fill(x, y, x + w, y + h, 0xAA0D141C);
-        graphics.fill(x, y, x + 2, y + h, accentColor);
+        graphics.fill(x, y, x + 2, y + h, this.ludicrous$cachedAccentColor);
         graphics.outline(x, y, w, h, 0x5534D8C5);
-        graphics.text(font, text, x + padX + 2, y + padY, 0xFFF2F6FA);
+        graphics.text(font, this.ludicrous$cachedPillText, x + padX + 2, y + padY, 0xFFF2F6FA);
     }
 }

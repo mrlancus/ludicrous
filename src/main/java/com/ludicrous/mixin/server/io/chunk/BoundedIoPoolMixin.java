@@ -7,13 +7,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 
 /**
  * Replaces vanilla's unbounded {@code Executors.newCachedThreadPool} in {@link Util#makeIoExecutor}
- * with Ludicrous's hardware-governed bounded {@link BoundedIoExecutorFactory} so Singleplayer and
- * Dedicated Server chunk/region I/O never spawns runaway threads on laptops or saturates CPUs.
- * Auto-yields if C2ME is installed.
+ * ONLY for disk chunk/region I/O ({@code "IO-Worker-"}), leaving client HTTP skin/resource-pack
+ * downloads ({@code "Download-"}) unthrottled so Hypixel player heads and server packs load at
+ * full speed (Audit M4). Auto-yields if C2ME is installed.
  */
 @Mixin(Util.class)
 public final class BoundedIoPoolMixin {
@@ -24,7 +25,14 @@ public final class BoundedIoPoolMixin {
             target = "Ljava/util/concurrent/Executors;newCachedThreadPool(Ljava/util/concurrent/ThreadFactory;)Ljava/util/concurrent/ExecutorService;"
         )
     )
-    private static ExecutorService ludicrous$createBoundedIoPool(ThreadFactory threadFactory) {
-        return BoundedIoExecutorFactory.createBoundedIoPool(threadFactory);
+    private static ExecutorService ludicrous$createBoundedIoPool(
+        ThreadFactory threadFactory,
+        String namePrefix,
+        boolean daemon
+    ) {
+        if (namePrefix != null && namePrefix.startsWith("IO-Worker")) {
+            return BoundedIoExecutorFactory.createBoundedIoPool(threadFactory);
+        }
+        return Executors.newCachedThreadPool(threadFactory);
     }
 }

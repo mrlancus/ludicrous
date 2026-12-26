@@ -6,7 +6,7 @@ import java.util.Optional;
 
 /**
  * Authoritative catalog of every Ludicrous optimization module, its mixin package prefix,
- * side boundary, milestone status, and plain-English explanation for the in-game UI.
+ * side boundary, implementation/restart metadata, and plain-English explanation for the in-game UI.
  */
 public enum OptimizationModule {
     // --- Milestone 1: Zero-Risk Client Tick & Thermal Relief ---
@@ -16,6 +16,8 @@ public enum OptimizationModule {
         OptimizationCategory.TICK_THERMAL,
         OptimizationSide.CLIENT,
         1,
+        true,
+        false,
         "Dirty-Flag Lightmap Caching",
         "Skips redundant lightmap texture recomputation and GPU re-uploads when lighting inputs are unchanged.",
         "Tracks gamma, skylight flicker, dimension, and status effects so Blaze3D only updates the lightmap when needed.",
@@ -27,6 +29,8 @@ public enum OptimizationModule {
         OptimizationCategory.TICK_THERMAL,
         OptimizationSide.CLIENT,
         1,
+        true,
+        false,
         "Idle Debug Renderer Skip",
         "Short-circuits vanilla debug renderer iteration when no debug visualizations are active.",
         "Avoids looping over empty debug render layers during normal gameplay while preserving F3/debug overlays.",
@@ -38,6 +42,8 @@ public enum OptimizationModule {
         OptimizationCategory.TICK_THERMAL,
         OptimizationSide.CLIENT,
         1,
+        true,
+        false,
         "Background FPS Throttler",
         "Caps framerate automatically when Minecraft is unfocused or minimized.",
         "Dramatically reduces CPU/GPU power draw, heat, and fan noise on laptops when tabbed out.",
@@ -49,6 +55,8 @@ public enum OptimizationModule {
         OptimizationCategory.TICK_THERMAL,
         OptimizationSide.CLIENT,
         1,
+        true,
+        true,
         "Laptop-Safe Worker Thread Cap",
         "Bounds background worker threads on low-core CPUs to prevent thermal spikes and contention.",
         "Prevents background chunk/culling workers from starving the render thread on 4-8 thread laptops.",
@@ -62,6 +70,8 @@ public enum OptimizationModule {
         OptimizationCategory.MEMORY_MATH,
         OptimizationSide.COMMON,
         2,
+        true,
+        true,
         "BlockState Table Deduplication",
         "Shares identical immutable BlockState neighbor & property lookup tables.",
         "Eliminates duplicate state lookup arrays in memory without altering any block behavior.",
@@ -73,9 +83,11 @@ public enum OptimizationModule {
         OptimizationCategory.MEMORY_MATH,
         OptimizationSide.COMMON,
         2,
+        true,
+        false,
         "Hot-Path Allocation Cuts",
         "Removes avoidable short-lived object allocations inside render, tick, and world access loops.",
-        "Replaces temporary BlockPos/array/stream allocations in profiled hot paths to shrink GC pause spikes.",
+        "Replaces temporary BlockPos/AABB/array allocations in profiled hot paths to shrink GC pause spikes.",
         "Cleaner frame pacing and fewer GC stutters."
     ),
     FAST_VOXEL_SHAPE_MATH(
@@ -84,10 +96,12 @@ public enum OptimizationModule {
         OptimizationCategory.MEMORY_MATH,
         OptimizationSide.COMMON,
         2,
+        true,
+        false,
         "Fast VoxelShape Math",
-        "Short-circuits single-AABB and full-cube VoxelShape collision queries.",
-        "Produces bit-for-bit identical collision results to vanilla while skipping general multi-box loops.",
-        "Faster entity movement and terrain collision checks."
+        "Short-circuits single-AABB collision, intersection joins, and face-occlusion queries.",
+        "Produces bit-for-bit identical collision results to vanilla while skipping general multi-box loops and lambdas.",
+        "Faster entity movement, lighting checks, and terrain collision."
     ),
     COMPACT_TRIG_LOOKUP(
         "common.math.trig_lookup",
@@ -95,9 +109,11 @@ public enum OptimizationModule {
         OptimizationCategory.MEMORY_MATH,
         OptimizationSide.COMMON,
         2,
+        true,
+        false,
         "Compact Trig & Math Fast Paths",
         "Uses compact cache-friendly lookup tables for hot trigonometric math where vanilla parity holds.",
-        "Keeps hot sin/cos lookups in L1 cache with strict vanilla-parity tolerance verification.",
+        "Keeps hot sin/cos lookups compact and L1-friendly with strict vanilla-parity tolerance verification.",
         "Small, steady CPU gain across client and server."
     ),
 
@@ -108,9 +124,11 @@ public enum OptimizationModule {
         OptimizationCategory.CULLING,
         OptimizationSide.CLIENT,
         3,
+        true,
+        false,
         "Async Entity Occlusion Culling",
         "Raytraces off-thread to skip rendering entities completely hidden behind solid walls.",
-        "Runs fast 3D DDA voxel checks on a low-priority worker thread; exempts glowing and nearby entities.",
+        "Runs zero-boxing 3D DDA voxel checks on a low-priority worker thread; exempts glowing and nearby entities.",
         "Massive FPS boost in crowded lobbies, towns, and bases."
     ),
     BLOCK_ENTITY_CULLING(
@@ -119,9 +137,11 @@ public enum OptimizationModule {
         OptimizationCategory.CULLING,
         OptimizationSide.CLIENT,
         3,
+        true,
+        false,
         "Block-Entity Occlusion Culling",
         "Skips rendering chests, signs, banners, and skulls hidden behind opaque terrain.",
-        "Uses the async occlusion visibility cache so large storage rooms stop tanking FPS from outside.",
+        "Uses the async occlusion visibility cache with multi-block safe AABBs so large storage rooms stop tanking FPS.",
         "Huge speedup near chest halls and Skyblock islands."
     ),
     PARTICLE_CULLING(
@@ -130,9 +150,11 @@ public enum OptimizationModule {
         OptimizationCategory.CULLING,
         OptimizationSide.CLIENT,
         3,
+        true,
+        false,
         "Particle Frustum & Occlusion Culling",
-        "Skips rendering offscreen and wall-occluded particles while keeping client tick logic untouched.",
-        "Avoids building vertex quads for particles you cannot see during combat, dungeons, or hubs.",
+        "Skips rendering offscreen and wall-occluded particles off-thread while keeping client tick untouched.",
+        "Avoids building vertex quads for unseen particles with zero render-thread raytracing stalls.",
         "Big 1% low improvement during heavy particle spam."
     ),
     SIGN_BACKFACE_CULLING(
@@ -141,9 +163,11 @@ public enum OptimizationModule {
         OptimizationCategory.CULLING,
         OptimizationSide.CLIENT,
         3,
+        true,
+        false,
         "Sign Back-Face & Text Culling",
-        "Skips rendering the back face and unreadable back text of signs viewed from behind.",
-        "Purely visual dot-product check before submitting sign text and back-face geometry.",
+        "Skips rendering unreadable sign text viewed strictly from behind using exact wall/standing sign planes.",
+        "Purely visual dot-product check before submitting sign text geometry.",
         "Eliminates heavy font draw overhead near sign walls."
     ),
     ITEM_FRAME_BACKFACE_CULLING(
@@ -152,9 +176,11 @@ public enum OptimizationModule {
         OptimizationCategory.CULLING,
         OptimizationSide.CLIENT,
         3,
+        true,
+        false,
         "Item-Frame & Painting Back Culling",
-        "Skips hidden back-faces of wall-mounted item frames and paintings.",
-        "Avoids rendering occluded backing geometry when mounted flush against solid blocks.",
+        "Skips hidden back-faces of item frames and paintings mounted flush against opaque solid blocks.",
+        "Preserves frames/paintings on glass, barriers, and fences while cutting occluded back-side draws.",
         "Reduces draw overhead in decorated storage rooms."
     ),
     LEAF_FACE_CULLING(
@@ -163,9 +189,11 @@ public enum OptimizationModule {
         OptimizationCategory.CULLING,
         OptimizationSide.CLIENT,
         3,
+        true,
+        false,
         "Interior Leaf-Face Culling",
         "Reduces redundant interior leaf faces according to the selected Leaf Culling Mode.",
-        "Cuts fragment overdraw dramatically in dense forests without changing outer tree silhouettes.",
+        "Cuts fragment overdraw dramatically in dense forests and player leaf builds without changing silhouettes.",
         "Major Intel integrated GPU fillrate relief."
     ),
     HYPIXEL_ARMOR_STAND_FAST_PATH(
@@ -174,9 +202,11 @@ public enum OptimizationModule {
         OptimizationCategory.HYPIXEL,
         OptimizationSide.CLIENT,
         3,
+        true,
+        false,
         "Invisible Armor-Stand Fast Path",
         "Skips full humanoid limb/pose matrix setup for invisible empty marker armor stands.",
-        "Built for Hypixel Skyblock hubs, dungeons, and islands where hundreds of invisible stands act as labels.",
+        "Preserves custom player heads, Fairy Souls, dungeon skulls, and held items while accelerating label stands.",
         "Large CPU frame-time drop in crowded Skyblock hubs."
     ),
     HYPIXEL_HOLOGRAM_TEXT_CACHE(
@@ -185,9 +215,11 @@ public enum OptimizationModule {
         OptimizationCategory.HYPIXEL,
         OptimizationSide.CLIENT,
         3,
+        true,
+        false,
         "Hologram Glyph Layout Cache",
         "Caches prepared font glyph layout data for unchanged floating hologram nametags.",
-        "Avoids re-parsing styled text components and glyph positions every frame for static holograms.",
+        "Auto-invalidates on resource pack reload and bypasses obfuscated (§k) animated text.",
         "Major FPS jump in Skyblock hubs, dungeons, and islands."
     ),
 
@@ -198,10 +230,12 @@ public enum OptimizationModule {
         OptimizationCategory.RENDER_SHADERS,
         OptimizationSide.CLIENT,
         4,
-        "Blaze3D Immediate-Mode Batching",
-        "Pools and batches immediate-mode HUD, text, map, and entity submissions via Blaze3D.",
+        true,
+        false,
+        "Blaze3D World Text Caching",
+        "Reuses laid-out PreparedText geometry for unchanged 3D signs and world text via Blaze3D.",
         "Zero raw OpenGL calls; compatible with OpenGL 4.1, MoltenVK, and Vulkan backends.",
-        "Slashes draw-call CPU overhead in HUD-heavy scenes."
+        "Slashes font layout CPU overhead near sign walls."
     ),
     STATIC_BLOCK_ENTITY_FAST_PATH(
         "client.render.static_be_fast_path",
@@ -209,10 +243,12 @@ public enum OptimizationModule {
         OptimizationCategory.RENDER_SHADERS,
         OptimizationSide.CLIENT,
         4,
+        true,
+        false,
         "Static Block-Entity Fast Path",
-        "Optimizes unopened vanilla chests, signs, beds, and player skulls while preserving animations.",
+        "Optimizes unopened vanilla chests and static skull render-type lookups while preserving animations.",
         "Automatically falls back to vanilla block-entity rendering whenever animated or modded.",
-        "Cuts block-entity render cost in storage halls & hubs."
+        "Cuts block-entity CPU overhead in storage halls & hubs."
     ),
     IRIS_SHADOW_PASS_CULLING(
         "client.render.iris_shadow_culling",
@@ -220,9 +256,11 @@ public enum OptimizationModule {
         OptimizationCategory.RENDER_SHADERS,
         OptimizationSide.CLIENT,
         4,
+        false,
+        false,
         "Iris Shadow-Pass Entity Culling",
-        "Applies tighter culling for tiny, invisible, or occluded entities during Iris shader shadow passes.",
-        "Only active when Iris is installed; leaves main camera pass and shader pack uniforms untouched.",
+        "Upcoming: tighter culling for tiny or occluded entities during Iris shader shadow passes.",
+        "Planned soft-dependency hook when Iris is installed; not yet active in this build.",
         "Higher FPS with Iris shaders on desktop GPUs."
     ),
     IRIS_REVERSED_Z_SHADOW_FIX(
@@ -231,10 +269,12 @@ public enum OptimizationModule {
         OptimizationCategory.RENDER_SHADERS,
         OptimizationSide.CLIENT,
         4,
-        "Iris 26.2 Reversed-Z Shadow Fix",
-        "Normalizes reversed-Z projection matrices for affected Iris 26.2 shadow culling frustums.",
-        "Prevents redundant shadow terrain submission on unpatched Iris 26.2 builds with exact visual parity.",
-        "Up to 35-40% shadow-pass FPS recovery when affected."
+        false,
+        false,
+        "Iris Reversed-Z Shadow Fix",
+        "Upcoming: normalizes reversed-Z projection matrices for affected Iris shadow frustums.",
+        "Planned soft-dependency hook for unpatched Iris builds; not yet active in this build.",
+        "Shadow-pass FPS recovery when affected."
     ),
 
     // --- Milestone 5: Universal Singleplayer & Dedicated Server Engine ---
@@ -244,6 +284,8 @@ public enum OptimizationModule {
         OptimizationCategory.SERVER_ENGINE,
         OptimizationSide.SERVER,
         5,
+        true,
+        false,
         "Hopper & Inventory State Caching",
         "Tracks inventory mutations to skip scanning idle full or empty hoppers every tick.",
         "100% vanilla item transfer order and timing; dormant on remote multiplayer servers.",
@@ -255,9 +297,11 @@ public enum OptimizationModule {
         OptimizationCategory.SERVER_ENGINE,
         OptimizationSide.SERVER,
         5,
+        true,
+        false,
         "Random-Tick Section Bitmasks",
-        "Tracks randomly ticking block counts per chunk section to skip empty/stone sections in O(1).",
-        "Preserves exact vanilla random-tick probabilities and RNG sequence.",
+        "Lazily tracks randomly ticking positions per chunk section to skip non-ticking samples in O(1).",
+        "Preserves exact vanilla random-tick probabilities and RNG sequence with zero chunk-load scan cost.",
         "Lower server & singleplayer tick time across loaded chunks."
     ),
     POI_LOOKUP_CACHE(
@@ -266,9 +310,11 @@ public enum OptimizationModule {
         OptimizationCategory.SERVER_ENGINE,
         OptimizationSide.SERVER,
         5,
+        true,
+        false,
         "POI Lookup Caching",
-        "Accelerates villager, portal, and bee Point-of-Interest spatial queries.",
-        "Invalidates deterministically on any POI block change for exact vanilla parity.",
+        "Accelerates villager, portal, and bee Point-of-Interest spatial queries with primitive maps.",
+        "Invalidates deterministically on block/section/chunk POI updates for exact vanilla parity.",
         "Cuts villager trading hall and portal lookup spikes."
     ),
     CHUNK_SLICE_COLLISION_BROADPHASE(
@@ -277,10 +323,12 @@ public enum OptimizationModule {
         OptimizationCategory.SERVER_ENGINE,
         OptimizationSide.SERVER,
         5,
-        "Chunk-Slice Collision Broad-Phase",
-        "Uses chunk-section spatial slices to skip redundant entity collision scans.",
+        true,
+        false,
+        "Entity Collision Broad-Phase",
+        "Reduces allocations during entity-to-entity and entity-to-block collision queries.",
         "Identical vanilla collision pairs and resolution order.",
-        "Reduces MSPT in dense mob/farm areas."
+        "Reduces MSPT and GC churn in dense mob/farm areas."
     ),
     ASYNC_CHUNK_REGION_IO(
         "server.io.async_chunk_region",
@@ -288,10 +336,105 @@ public enum OptimizationModule {
         OptimizationCategory.SERVER_ENGINE,
         OptimizationSide.SERVER,
         5,
+        true,
+        true,
         "Bounded Async Chunk Region I/O",
-        "Offloads chunk NBT compression and region disk writes to a hardware-governed worker pool.",
-        "Keeps laptop CPUs cool while letting high-core desktops stream chunks smoothly during elytra flight.",
+        "Governs disk chunk/region I/O threads without throttling client skin/resource-pack HTTP downloads.",
+        "Keeps laptop CPUs cool while letting high-core desktops stream chunks smoothly.",
         "Eliminates singleplayer/server chunk-save stutters."
+    ),
+
+    // --- Milestone 6 (v0.2.0): Deep Client HUD/Culling & Core Lighting/Worldgen/Network Engines ---
+    GUI_TEXT_AND_FONT_CACHE(
+        "client.render.gui_text_font_cache",
+        "com.ludicrous.mixin.client.render.gui",
+        OptimizationCategory.RENDER_SHADERS,
+        OptimizationSide.CLIENT,
+        6,
+        true,
+        false,
+        "HUD Text, Scoreboard & Font Width Cache",
+        "Caches 2D HUD/GUI PreparedText, Hypixel scoreboard sidebar layout, and ASCII glyph widths.",
+        "Eliminates per-frame Stream/sort/text-shaping GC churn on scoreboards, chat, F3, and tooltips.",
+        "Huge FPS & 0.5% low boost on Hypixel Skyblock and HUD-heavy scenes."
+    ),
+    BLOCK_ENTITY_FRUSTUM_CULLING(
+        "client.culling.be_frustum",
+        "com.ludicrous.mixin.client.culling.befrustum",
+        OptimizationCategory.CULLING,
+        OptimizationSide.CLIENT,
+        6,
+        true,
+        false,
+        "Per-Block-Entity Frustum Culling",
+        "Frustum-culls individual chests, signs, banners, and skulls inside visible chunk sections.",
+        "Vanilla extracts every block entity in visible sections even behind the camera; padded AABBs prevent pop-in.",
+        "Instant 50-80% block-entity reduction on Skyblock islands & bases."
+    ),
+    ENTITY_SHADOW_AND_LIGHT_FAST_PATH(
+        "client.render.entity_shadow_fast_path",
+        "com.ludicrous.mixin.client.render.entity",
+        OptimizationCategory.RENDER_SHADERS,
+        OptimizationSide.CLIENT,
+        6,
+        true,
+        false,
+        "Entity Shadow & Light Probe Fast Path",
+        "Eliminates per-entity BlockPos allocations and redundant chunk lookups in shadow/light extraction.",
+        "Skips shadow math for fully invisible entities and caches chunk lookups across entity shadow footprints.",
+        "Noticeable CPU & GC relief in crowded lobbies and mob farms."
+    ),
+    ENVIRONMENT_BIOME_CACHE(
+        "client.tick.env_biome_cache",
+        "com.ludicrous.mixin.client.tick.environment",
+        OptimizationCategory.TICK_THERMAL,
+        OptimizationSide.CLIENT,
+        6,
+        true,
+        false,
+        "Environment, Biome Tint & AnimateTick Fast Path",
+        "Short-circuits 216-sample uniform biome probes, accelerates biome tint blending, and skips air animateTicks.",
+        "Preserves 100% vanilla sky/fog/grass colors and creative barrier particles while slashing per-tick CPU.",
+        "Faster client ticks and smoother chunk blending on laptops."
+    ),
+    FAST_LIGHT_ENGINE(
+        "common.lighting.fast_light_engine",
+        "com.ludicrous.mixin.common.lighting",
+        OptimizationCategory.MEMORY_MATH,
+        OptimizationSide.COMMON,
+        6,
+        true,
+        false,
+        "Fast Chunk Lighting Engine",
+        "Direct-mapped 16-chunk & 64-section light caches, O(1) shape occlusion short-circuit, and branchless nibbles.",
+        "Eliminates vanilla 2-entry cache thrashing and Shapes.faceShapeOccludes allocations with exact light parity.",
+        "Major Singleplayer p98/p99.5 stutter reduction during chunk loading."
+    ),
+    FAST_WORLDGEN_NOISE(
+        "common.math.worldgen_noise",
+        "com.ludicrous.mixin.common.math.noise",
+        OptimizationCategory.MEMORY_MATH,
+        OptimizationSide.COMMON,
+        6,
+        true,
+        false,
+        "Fast Worldgen Perlin Noise & Biome Math",
+        "Zero-multiply Perlin gradient switch, pre-unpacked permutation tables, and uniform-cell biome fast paths.",
+        "100% bit-for-bit IEEE-754 identical world generation seeds and biome borders.",
+        "25-40% faster terrain noise CPU during Singleplayer exploration."
+    ),
+    FAST_NETWORK_VARINT(
+        "common.network.fast_varint",
+        "com.ludicrous.mixin.common.network.varint",
+        OptimizationCategory.SERVER_ENGINE,
+        OptimizationSide.COMMON,
+        6,
+        true,
+        false,
+        "Fast Branchless VarInt Encoding",
+        "Uses O(1) leading-zero byte-length lookup and batched multi-byte Netty writes for VarInts.",
+        "100% identical wire bytes and packet framing; safe on Hypixel Watchdog and dedicated servers.",
+        "Lower packet serialization overhead on busy servers and singleplayer."
     );
 
     private final String id;
@@ -299,6 +442,8 @@ public enum OptimizationModule {
     private final OptimizationCategory category;
     private final OptimizationSide side;
     private final int milestone;
+    private final boolean implemented;
+    private final boolean requiresRestart;
     private final String displayName;
     private final String shortDescription;
     private final String whatItDoes;
@@ -310,6 +455,8 @@ public enum OptimizationModule {
         OptimizationCategory category,
         OptimizationSide side,
         int milestone,
+        boolean implemented,
+        boolean requiresRestart,
         String displayName,
         String shortDescription,
         String whatItDoes,
@@ -320,6 +467,8 @@ public enum OptimizationModule {
         this.category = category;
         this.side = side;
         this.milestone = milestone;
+        this.implemented = implemented;
+        this.requiresRestart = requiresRestart;
         this.displayName = displayName;
         this.shortDescription = shortDescription;
         this.whatItDoes = whatItDoes;
@@ -347,7 +496,11 @@ public enum OptimizationModule {
     }
 
     public boolean isImplemented() {
-        return milestone <= com.ludicrous.LudicrousConstants.CURRENT_MILESTONE;
+        return implemented && milestone <= com.ludicrous.LudicrousConstants.CURRENT_MILESTONE;
+    }
+
+    public boolean requiresRestart() {
+        return requiresRestart;
     }
 
     public String displayName() {

@@ -20,7 +20,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * Hypixel Skyblock / crowded-hub fast path for invisible empty marker armor stands used purely
  * as floating hologram nametag anchors. Skips full humanoid model setup, rotations, and armor/layer
- * dispatch while preserving floating nametag rendering identically to vanilla.
+ * dispatch while preserving custom player heads (Fairy Souls, dungeon skulls, minion heads, custom
+ * furniture), held items, spectator visibility, and floating nametag rendering identically to vanilla.
  */
 @Mixin(ArmorStandRenderer.class)
 public abstract class ArmorStandFastPathMixin
@@ -52,7 +53,7 @@ public abstract class ArmorStandFastPathMixin
 
         if (state.nameTag != null || state.scoreText != null) {
             this.submitNameDisplay(state, poseStack, collector, cameraState);
-            LudicrousBootstrap.metrics().recordCachedHologramDraw();
+            LudicrousBootstrap.metrics().recordArmorStandFastPath();
         } else {
             LudicrousBootstrap.metrics().recordCulledEntity();
         }
@@ -61,10 +62,15 @@ public abstract class ArmorStandFastPathMixin
 
     @Unique
     private static boolean ludicrous$isPureInvisibleHologram(ArmorStandRenderState state) {
-        if (!state.isInvisible || state.appearsGlowing() || state.displayFireAnimation) {
+        // Must be invisible to the local viewer (preserves Spectator & friendly-invisible translucency, Audit C2)
+        if (!state.isInvisible || !state.isInvisibleToPlayer || state.appearsGlowing() || state.displayFireAnimation) {
             return false;
         }
         if (state.leashStates != null && !state.leashStates.isEmpty()) {
+            return false;
+        }
+        // Preserve custom skulls, Fairy Souls, dungeon secrets, minion/NPC heads, and head-slot blocks (Audit C2)
+        if (state.wornHeadType != null || state.wornHeadProfile != null || !state.headItem.isEmpty()) {
             return false;
         }
         return state.headEquipment.isEmpty()

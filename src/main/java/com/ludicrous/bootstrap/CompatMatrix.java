@@ -3,7 +3,6 @@ package com.ludicrous.bootstrap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,14 +21,23 @@ public final class CompatMatrix {
     public static final class CompatReport {
         private final List<CompanionMod> detectedCompanions;
         private final Map<OptimizationModule, List<String>> yieldedModules;
+        private final boolean createOrFlywheelLoaded;
+        private final boolean sodiumLoaded;
 
-        public CompatReport(List<CompanionMod> detectedCompanions, Map<OptimizationModule, List<String>> yieldedModules) {
+        public CompatReport(
+            List<CompanionMod> detectedCompanions,
+            Map<OptimizationModule, List<String>> yieldedModules,
+            boolean createOrFlywheelLoaded,
+            boolean sodiumLoaded
+        ) {
             this.detectedCompanions = List.copyOf(detectedCompanions);
             Map<OptimizationModule, List<String>> immutableYields = new EnumMap<>(OptimizationModule.class);
             for (var entry : yieldedModules.entrySet()) {
                 immutableYields.put(entry.getKey(), List.copyOf(entry.getValue()));
             }
             this.yieldedModules = Collections.unmodifiableMap(immutableYields);
+            this.createOrFlywheelLoaded = createOrFlywheelLoaded;
+            this.sodiumLoaded = sodiumLoaded;
         }
 
         public List<CompanionMod> detectedCompanions() {
@@ -38,6 +46,14 @@ public final class CompatMatrix {
 
         public Map<OptimizationModule, List<String>> yieldedModules() {
             return yieldedModules;
+        }
+
+        public boolean isCreateOrFlywheelLoaded() {
+            return createOrFlywheelLoaded;
+        }
+
+        public boolean isSodiumLoaded() {
+            return sodiumLoaded;
         }
 
         public boolean isYielded(OptimizationModule module) {
@@ -68,8 +84,8 @@ public final class CompatMatrix {
     }
 
     private static final List<CompanionMod> KNOWN_COMPANIONS = List.of(
-        new CompanionMod("sodium", "Sodium", "Full synergy — Sodium handles terrain meshing; Ludicrous targets entities, memory & tick."),
-        new CompanionMod("iris", "Iris Shaders", "Shader-aware synergy — enables Iris shadow-pass culling & 26.2 reversed-Z fix hooks."),
+        new CompanionMod("sodium", "Sodium", "Full synergy — Sodium handles terrain meshing; Ludicrous targets HUD, entities, lighting, noise & tick."),
+        new CompanionMod("iris", "Iris Shaders", "Shader-safe synergy — leaves shader passes and uniforms untouched."),
         new CompanionMod("voxy", "Voxy", "LOD-safe synergy — leaves Voxy far-plane & LOD passes untouched."),
         new CompanionMod("distanthorizons", "Distant Horizons", "LOD-safe synergy — leaves LOD depth passes untouched."),
         new CompanionMod("modmenu", "Mod Menu", "In-game Ludicrous Settings screen exposed via Mod Menu."),
@@ -79,8 +95,8 @@ public final class CompatMatrix {
         new CompanionMod("firmament", "Firmament", "Skyblock safety exemptions active for custom markers & overlays."),
         new CompanionMod("rei", "REI", "Preserves custom GUI & overlay rendering hooks."),
         new CompanionMod("emi", "EMI", "Preserves custom GUI & overlay rendering hooks."),
-        new CompanionMod("create", "Create", "Conservative block-entity allowlist active to preserve Flywheel animations."),
-        new CompanionMod("flywheel", "Flywheel", "Conservative block-entity allowlist active."),
+        new CompanionMod("create", "Create", "Vanilla block-entity culling allowlist active to preserve Flywheel animations."),
+        new CompanionMod("flywheel", "Flywheel", "Vanilla block-entity culling allowlist active."),
         new CompanionMod("litematica", "Litematica", "Preserves schematic & overlay render hooks."),
         new CompanionMod("replaymod", "ReplayMod", "Preserves camera & replay capture hooks."),
         new CompanionMod("spark", "Spark", "Profiling companion detected — great for before/after benchmarks.")
@@ -107,7 +123,7 @@ public final class CompatMatrix {
         new YieldRule(
             List.of("immediatelyfast", "immediately-fast"),
             "ImmediatelyFast",
-            List.of(OptimizationModule.IMMEDIATE_MODE_BATCHING)
+            List.of(OptimizationModule.IMMEDIATE_MODE_BATCHING, OptimizationModule.GUI_TEXT_AND_FONT_CACHE)
         ),
         new YieldRule(
             List.of("entityculling", "entity-culling"),
@@ -136,7 +152,22 @@ public final class CompatMatrix {
         new YieldRule(
             List.of("c2me"),
             "C2ME",
-            List.of(OptimizationModule.ASYNC_CHUNK_REGION_IO)
+            List.of(OptimizationModule.ASYNC_CHUNK_REGION_IO, OptimizationModule.FAST_WORLDGEN_NOISE)
+        ),
+        new YieldRule(
+            List.of("noiseium"),
+            "Noiseium",
+            List.of(OptimizationModule.FAST_WORLDGEN_NOISE)
+        ),
+        new YieldRule(
+            List.of("scalablelux", "starlight", "phosphor"),
+            "ScalableLux/Starlight",
+            List.of(OptimizationModule.FAST_LIGHT_ENGINE)
+        ),
+        new YieldRule(
+            List.of("krypton", "krypton-fnp", "kryptonreno"),
+            "Krypton",
+            List.of(OptimizationModule.FAST_NETWORK_VARINT)
         ),
         new YieldRule(
             List.of("particle_core", "particle-core"),
@@ -163,10 +194,8 @@ public final class CompatMatrix {
         }
 
         Map<OptimizationModule, List<String>> yields = new EnumMap<>(OptimizationModule.class);
-        Map<String, Boolean> matchedRuleCache = new LinkedHashMap<>();
         for (YieldRule rule : YIELD_RULES) {
             boolean present = rule.modIds().stream().anyMatch(mods::contains);
-            matchedRuleCache.put(rule.displayName(), present);
             if (present) {
                 for (OptimizationModule module : rule.yieldedModules()) {
                     yields.computeIfAbsent(module, k -> new ArrayList<>()).add(rule.displayName());
@@ -174,6 +203,8 @@ public final class CompatMatrix {
             }
         }
 
-        return new CompatReport(detectedCompanions, yields);
+        boolean createOrFlywheel = mods.contains("create") || mods.contains("flywheel");
+        boolean sodium = mods.contains("sodium");
+        return new CompatReport(detectedCompanions, yields, createOrFlywheel, sodium);
     }
 }

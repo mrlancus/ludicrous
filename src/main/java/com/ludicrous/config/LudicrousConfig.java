@@ -21,7 +21,7 @@ import java.util.Objects;
  * Requires zero external config libraries and supports rich per-subsystem customization + presets.
  */
 public final class LudicrousConfig {
-    public static final int CURRENT_SCHEMA_VERSION = 1;
+    public static final int CURRENT_SCHEMA_VERSION = 2;
 
     private static final Gson GSON = new GsonBuilder()
         .setPrettyPrinting()
@@ -68,6 +68,7 @@ public final class LudicrousConfig {
         public boolean workerThreadGovernor = true;
         /** 0 = automatic hardware-based thread budget; 1..16 = explicit cap. */
         public int workerThreadCap = 0;
+        public boolean environmentBiomeCache = true;
 
         public TickSettings copy() {
             TickSettings c = new TickSettings();
@@ -78,6 +79,7 @@ public final class LudicrousConfig {
             c.minimizedFpsLimit = this.minimizedFpsLimit;
             c.workerThreadGovernor = this.workerThreadGovernor;
             c.workerThreadCap = this.workerThreadCap;
+            c.environmentBiomeCache = this.environmentBiomeCache;
             return c;
         }
 
@@ -88,7 +90,8 @@ public final class LudicrousConfig {
                 && unfocusedFpsLimit == o.unfocusedFpsLimit
                 && minimizedFpsLimit == o.minimizedFpsLimit
                 && workerThreadGovernor == o.workerThreadGovernor
-                && workerThreadCap == o.workerThreadCap;
+                && workerThreadCap == o.workerThreadCap
+                && environmentBiomeCache == o.environmentBiomeCache;
         }
     }
 
@@ -97,6 +100,8 @@ public final class LudicrousConfig {
         public boolean hotPathAllocationCuts = true;
         public boolean fastVoxelShapeMath = true;
         public boolean compactTrigLookup = true;
+        public boolean fastLightEngine = true;
+        public boolean fastWorldgenNoise = true;
 
         public MemorySettings copy() {
             MemorySettings c = new MemorySettings();
@@ -104,6 +109,8 @@ public final class LudicrousConfig {
             c.hotPathAllocationCuts = this.hotPathAllocationCuts;
             c.fastVoxelShapeMath = this.fastVoxelShapeMath;
             c.compactTrigLookup = this.compactTrigLookup;
+            c.fastLightEngine = this.fastLightEngine;
+            c.fastWorldgenNoise = this.fastWorldgenNoise;
             return c;
         }
 
@@ -111,7 +118,9 @@ public final class LudicrousConfig {
             return blockStateTableDeduplication == o.blockStateTableDeduplication
                 && hotPathAllocationCuts == o.hotPathAllocationCuts
                 && fastVoxelShapeMath == o.fastVoxelShapeMath
-                && compactTrigLookup == o.compactTrigLookup;
+                && compactTrigLookup == o.compactTrigLookup
+                && fastLightEngine == o.fastLightEngine
+                && fastWorldgenNoise == o.fastWorldgenNoise;
         }
     }
 
@@ -121,6 +130,7 @@ public final class LudicrousConfig {
         public int closeSafetyRadius = 6;
         public boolean exemptGlowingEntities = true;
         public boolean cullBlockEntities = true;
+        public boolean frustumCullBlockEntities = true;
         public boolean cullParticles = true;
         public boolean cullSignBackfaces = true;
         public boolean cullItemFrameBackfaces = true;
@@ -133,6 +143,7 @@ public final class LudicrousConfig {
             c.closeSafetyRadius = this.closeSafetyRadius;
             c.exemptGlowingEntities = this.exemptGlowingEntities;
             c.cullBlockEntities = this.cullBlockEntities;
+            c.frustumCullBlockEntities = this.frustumCullBlockEntities;
             c.cullParticles = this.cullParticles;
             c.cullSignBackfaces = this.cullSignBackfaces;
             c.cullItemFrameBackfaces = this.cullItemFrameBackfaces;
@@ -146,6 +157,7 @@ public final class LudicrousConfig {
                 && closeSafetyRadius == o.closeSafetyRadius
                 && exemptGlowingEntities == o.exemptGlowingEntities
                 && cullBlockEntities == o.cullBlockEntities
+                && frustumCullBlockEntities == o.frustumCullBlockEntities
                 && cullParticles == o.cullParticles
                 && cullSignBackfaces == o.cullSignBackfaces
                 && cullItemFrameBackfaces == o.cullItemFrameBackfaces
@@ -178,14 +190,18 @@ public final class LudicrousConfig {
 
     public static final class RenderSettings {
         public boolean immediateModeBatching = true;
+        public boolean guiTextAndFontCache = true;
         public boolean staticBlockEntityFastPath = true;
+        public boolean entityShadowFastPath = true;
         public boolean irisShadowPassCulling = true;
         public boolean irisReversedZShadowFix = true;
 
         public RenderSettings copy() {
             RenderSettings c = new RenderSettings();
             c.immediateModeBatching = this.immediateModeBatching;
+            c.guiTextAndFontCache = this.guiTextAndFontCache;
             c.staticBlockEntityFastPath = this.staticBlockEntityFastPath;
+            c.entityShadowFastPath = this.entityShadowFastPath;
             c.irisShadowPassCulling = this.irisShadowPassCulling;
             c.irisReversedZShadowFix = this.irisReversedZShadowFix;
             return c;
@@ -193,7 +209,9 @@ public final class LudicrousConfig {
 
         public boolean sameTuningAs(RenderSettings o) {
             return immediateModeBatching == o.immediateModeBatching
+                && guiTextAndFontCache == o.guiTextAndFontCache
                 && staticBlockEntityFastPath == o.staticBlockEntityFastPath
+                && entityShadowFastPath == o.entityShadowFastPath
                 && irisShadowPassCulling == o.irisShadowPassCulling
                 && irisReversedZShadowFix == o.irisReversedZShadowFix;
         }
@@ -205,6 +223,7 @@ public final class LudicrousConfig {
         public boolean poiLookupCache = true;
         public boolean chunkSliceCollisionBroadPhase = true;
         public boolean asyncChunkRegionIo = true;
+        public boolean fastNetworkVarInt = true;
         /** 0 = automatic hardware-governed I/O worker count; 1..8 = explicit count. */
         public int serverIoThreads = 0;
 
@@ -215,6 +234,7 @@ public final class LudicrousConfig {
             c.poiLookupCache = this.poiLookupCache;
             c.chunkSliceCollisionBroadPhase = this.chunkSliceCollisionBroadPhase;
             c.asyncChunkRegionIo = this.asyncChunkRegionIo;
+            c.fastNetworkVarInt = this.fastNetworkVarInt;
             c.serverIoThreads = this.serverIoThreads;
             return c;
         }
@@ -225,6 +245,7 @@ public final class LudicrousConfig {
                 && poiLookupCache == o.poiLookupCache
                 && chunkSliceCollisionBroadPhase == o.chunkSliceCollisionBroadPhase
                 && asyncChunkRegionIo == o.asyncChunkRegionIo
+                && fastNetworkVarInt == o.fastNetworkVarInt
                 && serverIoThreads == o.serverIoThreads;
         }
     }
@@ -250,11 +271,14 @@ public final class LudicrousConfig {
         this.tick.backgroundFpsThrottling = true;
         this.tick.workerThreadGovernor = true;
         this.tick.workerThreadCap = 0;
+        this.tick.environmentBiomeCache = true;
 
         this.memory.blockStateTableDeduplication = true;
         this.memory.hotPathAllocationCuts = true;
         this.memory.fastVoxelShapeMath = true;
         this.memory.compactTrigLookup = true;
+        this.memory.fastLightEngine = true;
+        this.memory.fastWorldgenNoise = true;
 
         this.culling.exemptGlowingEntities = true;
         this.hypixel.skyblockModSafetyExemptions = true;
@@ -264,6 +288,7 @@ public final class LudicrousConfig {
         this.server.poiLookupCache = true;
         this.server.chunkSliceCollisionBroadPhase = true;
         this.server.asyncChunkRegionIo = true;
+        this.server.fastNetworkVarInt = true;
         this.server.serverIoThreads = 0;
 
         switch (effective) {
@@ -274,6 +299,7 @@ public final class LudicrousConfig {
                 this.culling.occlusionTraceDistance = 96;
                 this.culling.closeSafetyRadius = 6;
                 this.culling.cullBlockEntities = true;
+                this.culling.frustumCullBlockEntities = true;
                 this.culling.cullParticles = true;
                 this.culling.cullSignBackfaces = true;
                 this.culling.cullItemFrameBackfaces = true;
@@ -282,7 +308,9 @@ public final class LudicrousConfig {
                 this.hypixel.hologramGlyphLayoutCache = true;
                 this.hypixel.hologramCacheMaxEntries = 1024;
                 this.render.immediateModeBatching = true;
+                this.render.guiTextAndFontCache = true;
                 this.render.staticBlockEntityFastPath = true;
+                this.render.entityShadowFastPath = true;
                 this.render.irisShadowPassCulling = true;
                 this.render.irisReversedZShadowFix = true;
             }
@@ -293,6 +321,7 @@ public final class LudicrousConfig {
                 this.culling.occlusionTraceDistance = 128;
                 this.culling.closeSafetyRadius = 8;
                 this.culling.cullBlockEntities = true;
+                this.culling.frustumCullBlockEntities = true;
                 this.culling.cullParticles = true;
                 this.culling.cullSignBackfaces = true;
                 this.culling.cullItemFrameBackfaces = true;
@@ -301,7 +330,9 @@ public final class LudicrousConfig {
                 this.hypixel.hologramGlyphLayoutCache = true;
                 this.hypixel.hologramCacheMaxEntries = 2048;
                 this.render.immediateModeBatching = true;
+                this.render.guiTextAndFontCache = true;
                 this.render.staticBlockEntityFastPath = true;
+                this.render.entityShadowFastPath = true;
                 this.render.irisShadowPassCulling = true;
                 this.render.irisReversedZShadowFix = true;
             }
@@ -312,6 +343,7 @@ public final class LudicrousConfig {
                 this.culling.occlusionTraceDistance = 192;
                 this.culling.closeSafetyRadius = 8;
                 this.culling.cullBlockEntities = true;
+                this.culling.frustumCullBlockEntities = true;
                 this.culling.cullParticles = true;
                 this.culling.cullSignBackfaces = true;
                 this.culling.cullItemFrameBackfaces = true;
@@ -320,17 +352,21 @@ public final class LudicrousConfig {
                 this.hypixel.hologramGlyphLayoutCache = true;
                 this.hypixel.hologramCacheMaxEntries = 1024;
                 this.render.immediateModeBatching = true;
+                this.render.guiTextAndFontCache = true;
                 this.render.staticBlockEntityFastPath = true;
+                this.render.entityShadowFastPath = true;
                 this.render.irisShadowPassCulling = true;
                 this.render.irisReversedZShadowFix = true;
             }
             case ULTRA_SAFE -> {
                 this.tick.unfocusedFpsLimit = 30;
                 this.tick.minimizedFpsLimit = 5;
+                this.tick.environmentBiomeCache = false;
                 this.culling.asyncOcclusionCulling = false;
                 this.culling.occlusionTraceDistance = 128;
                 this.culling.closeSafetyRadius = 8;
                 this.culling.cullBlockEntities = false;
+                this.culling.frustumCullBlockEntities = false;
                 this.culling.cullParticles = false;
                 this.culling.cullSignBackfaces = false;
                 this.culling.cullItemFrameBackfaces = false;
@@ -339,7 +375,9 @@ public final class LudicrousConfig {
                 this.hypixel.hologramGlyphLayoutCache = false;
                 this.hypixel.hologramCacheMaxEntries = 512;
                 this.render.immediateModeBatching = false;
+                this.render.guiTextAndFontCache = true;
                 this.render.staticBlockEntityFastPath = false;
+                this.render.entityShadowFastPath = false;
                 this.render.irisShadowPassCulling = false;
                 this.render.irisReversedZShadowFix = true;
             }
@@ -350,6 +388,7 @@ public final class LudicrousConfig {
                 this.culling.occlusionTraceDistance = 128;
                 this.culling.closeSafetyRadius = 6;
                 this.culling.cullBlockEntities = true;
+                this.culling.frustumCullBlockEntities = true;
                 this.culling.cullParticles = true;
                 this.culling.cullSignBackfaces = true;
                 this.culling.cullItemFrameBackfaces = true;
@@ -358,7 +397,9 @@ public final class LudicrousConfig {
                 this.hypixel.hologramGlyphLayoutCache = true;
                 this.hypixel.hologramCacheMaxEntries = 1024;
                 this.render.immediateModeBatching = true;
+                this.render.guiTextAndFontCache = true;
                 this.render.staticBlockEntityFastPath = true;
+                this.render.entityShadowFastPath = true;
                 this.render.irisShadowPassCulling = true;
                 this.render.irisReversedZShadowFix = true;
             }
@@ -415,12 +456,16 @@ public final class LudicrousConfig {
             case IDLE_DEBUG_SKIP -> tick.skipIdleDebugRenderers;
             case BACKGROUND_FPS_THROTTLER -> tick.backgroundFpsThrottling;
             case WORKER_THREAD_GOVERNOR -> tick.workerThreadGovernor;
+            case ENVIRONMENT_BIOME_CACHE -> tick.environmentBiomeCache;
             case BLOCKSTATE_TABLE_DEDUP -> memory.blockStateTableDeduplication;
             case HOT_PATH_ALLOCATION_CUTS -> memory.hotPathAllocationCuts;
             case FAST_VOXEL_SHAPE_MATH -> memory.fastVoxelShapeMath;
             case COMPACT_TRIG_LOOKUP -> memory.compactTrigLookup;
+            case FAST_LIGHT_ENGINE -> memory.fastLightEngine;
+            case FAST_WORLDGEN_NOISE -> memory.fastWorldgenNoise;
             case ASYNC_OCCLUSION_CULLING -> culling.asyncOcclusionCulling;
             case BLOCK_ENTITY_CULLING -> culling.cullBlockEntities;
+            case BLOCK_ENTITY_FRUSTUM_CULLING -> culling.frustumCullBlockEntities;
             case PARTICLE_CULLING -> culling.cullParticles;
             case SIGN_BACKFACE_CULLING -> culling.cullSignBackfaces;
             case ITEM_FRAME_BACKFACE_CULLING -> culling.cullItemFrameBackfaces;
@@ -428,7 +473,9 @@ public final class LudicrousConfig {
             case HYPIXEL_ARMOR_STAND_FAST_PATH -> hypixel.armorStandHologramFastPath;
             case HYPIXEL_HOLOGRAM_TEXT_CACHE -> hypixel.hologramGlyphLayoutCache;
             case IMMEDIATE_MODE_BATCHING -> render.immediateModeBatching;
+            case GUI_TEXT_AND_FONT_CACHE -> render.guiTextAndFontCache;
             case STATIC_BLOCK_ENTITY_FAST_PATH -> render.staticBlockEntityFastPath;
+            case ENTITY_SHADOW_AND_LIGHT_FAST_PATH -> render.entityShadowFastPath;
             case IRIS_SHADOW_PASS_CULLING -> render.irisShadowPassCulling;
             case IRIS_REVERSED_Z_SHADOW_FIX -> render.irisReversedZShadowFix;
             case HOPPER_INVENTORY_CACHING -> server.hopperInventoryCaching;
@@ -436,6 +483,7 @@ public final class LudicrousConfig {
             case POI_LOOKUP_CACHE -> server.poiLookupCache;
             case CHUNK_SLICE_COLLISION_BROADPHASE -> server.chunkSliceCollisionBroadPhase;
             case ASYNC_CHUNK_REGION_IO -> server.asyncChunkRegionIo;
+            case FAST_NETWORK_VARINT -> server.fastNetworkVarInt;
         };
     }
 
@@ -492,10 +540,16 @@ public final class LudicrousConfig {
                 fresh.save(configFile);
                 return fresh;
             }
+            boolean migratingSchema = loaded.schemaVersion < CURRENT_SCHEMA_VERSION;
             loaded.sanitize();
-            // If preset is AUTO, keep tuning synced with hardware auto-recommendation unless user edited values
             if (loaded.general.preset == PerformancePreset.AUTO) {
-                loaded.applyPreset(PerformancePreset.AUTO, autoRecommended);
+                if (migratingSchema) {
+                    loaded.applyPreset(PerformancePreset.AUTO, autoRecommended);
+                    loaded.save(configFile);
+                } else {
+                    // Preserve manual JSON edits made while preset was AUTO (Audit L11)
+                    loaded.syncPresetAfterManualEdit(autoRecommended);
+                }
             }
             return loaded;
         } catch (IOException | JsonParseException e) {

@@ -17,8 +17,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Culls sign front or back text when viewed strictly from behind, slashing font draw overhead
- * near sign walls and Skyblock islands. Auto-yields if MoreCulling is installed.
+ * Culls sign front or back text when viewed strictly from behind using each sign's exact
+ * mounting plane center ({@link SignBlock#getSignHitboxCenterPosition}), preventing wall-sign
+ * front text from ever being culled at close range (Audit H4). Auto-yields if MoreCulling is installed.
  */
 @Mixin(AbstractSignRenderer.class)
 public abstract class SignBackfaceCullingMixin<S extends SignRenderState> {
@@ -44,8 +45,9 @@ public abstract class SignBackfaceCullingMixin<S extends SignRenderState> {
         }
 
         BlockPos pos = sign.getBlockPos();
-        double centerX = pos.getX() + 0.5;
-        double centerZ = pos.getZ() + 0.5;
+        Vec3 hitboxOffset = signBlock.getSignHitboxCenterPosition(blockState);
+        double centerX = pos.getX() + hitboxOffset.x;
+        double centerZ = pos.getZ() + hitboxOffset.z;
         float yRot = signBlock.getYRotationDegrees(blockState);
 
         if (state.frontText != null && FaceCullingMath.shouldCullSignFront(centerX, centerZ, yRot, cameraPos.x, cameraPos.z)) {

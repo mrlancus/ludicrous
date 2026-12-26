@@ -38,15 +38,14 @@ public final class TextFeatureBatchCacheMixin {
         if (includeEmpty) {
             return font.prepareText(text, x, y, color, dropShadow, true, backgroundColor);
         }
-        return LUDICROUS_TEXT_CACHE.getOrPrepare(
+        return LUDICROUS_TEXT_CACHE.getOrPrepareDirect(
             font,
             text,
             x,
             y,
             color,
             dropShadow,
-            backgroundColor,
-            () -> font.prepareText(text, x, y, color, dropShadow, false, backgroundColor)
+            backgroundColor
         );
     }
 }

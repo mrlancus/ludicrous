@@ -2,6 +2,7 @@ package com.ludicrous.mixin.server.tick.randomtick;
 
 import com.ludicrous.server.tick.RandomTickBitmask;
 import com.ludicrous.server.tick.RandomTickSectionView;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainer;
@@ -15,9 +16,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Maintains a lazy 512-byte {@link RandomTickBitmask} on {@link LevelChunkSection} instances that
- * contain randomly ticking blocks or fluids (0 extra bytes for empty/stone-only sections).
- * Auto-yields if Lithium is installed.
+ * Maintains a strictly LAZY 512-byte {@link RandomTickBitmask} on {@link LevelChunkSection}
+ * instances that actually undergo server random ticking (0 CPU and 0 RAM during chunk loading
+ * or on client chunks, Audit M3). Auto-yields if Lithium is installed.
  */
 @Mixin(LevelChunkSection.class)
 public abstract class LevelChunkSectionBitmaskMixin implements RandomTickSectionView {
@@ -62,18 +63,29 @@ public abstract class LevelChunkSectionBitmaskMixin implements RandomTickSection
     }
 
     @Inject(method = "recalcBlockCounts", at = @At("TAIL"))
-    private void ludicrous$rebuildBitmaskOnRecalc(CallbackInfo ci) {
+    private void ludicrous$invalidateBitmaskOnRecalc(CallbackInfo ci) {
+        // O(1) lazy invalidation — never run a 4096-block scan during chunk load (Audit M3)
+        this.ludicrous$randomTickMask = null;
+        this.ludicrous$maskValid = false;
+    }
+
+    @Inject(method = "read", at = @At("TAIL"))
+    private void ludicrous$invalidateBitmaskOnRead(FriendlyByteBuf buffer, CallbackInfo ci) {
+        this.ludicrous$randomTickMask = null;
+        this.ludicrous$maskValid = false;
+    }
+
+    @Override
+    public boolean ludicrous$ensureRandomTickBitmaskReady() {
+        if (this.ludicrous$maskValid) {
+            return true;
+        }
         if (!this.isRandomlyTicking()) {
             this.ludicrous$randomTickMask = null;
             this.ludicrous$maskValid = true;
-            return;
+            return true;
         }
-        RandomTickBitmask mask = this.ludicrous$randomTickMask;
-        if (mask == null) {
-            mask = new RandomTickBitmask();
-        } else {
-            mask.clear();
-        }
+        RandomTickBitmask mask = new RandomTickBitmask();
         for (int y = 0; y < 16; y++) {
             for (int z = 0; z < 16; z++) {
                 for (int x = 0; x < 16; x++) {
@@ -86,6 +98,7 @@ public abstract class LevelChunkSectionBitmaskMixin implements RandomTickSection
         }
         this.ludicrous$randomTickMask = mask.isEmpty() ? null : mask;
         this.ludicrous$maskValid = true;
+        return true;
     }
 
     @Override

@@ -151,6 +151,7 @@ public final class LudicrousConfigList extends ContainerObjectSelectionList<Ludi
         private final String badgeText;
         private final int badgeColor;
         private final AbstractWidget control;
+        private final List<AbstractWidget> childrenList;
 
         OptionRowEntry(
             String label,
@@ -164,6 +165,18 @@ public final class LudicrousConfigList extends ContainerObjectSelectionList<Ludi
             this.badgeText = badgeText;
             this.badgeColor = badgeColor;
             this.control = control;
+            this.childrenList = List.of(control);
+        }
+
+        private int syncControlPosition() {
+            int x = getContentX();
+            int y = getContentY();
+            int w = getContentWidth();
+            int h = getContentHeight();
+            int controlX = x + w - control.getWidth() - 6;
+            int controlY = y + (h - control.getHeight()) / 2;
+            control.setPosition(controlX, controlY);
+            return controlX;
         }
 
         @Override
@@ -177,10 +190,7 @@ public final class LudicrousConfigList extends ContainerObjectSelectionList<Ludi
             graphics.fill(x, y + 1, x + w, y + h - 1, hovered ? 0x66223142 : 0x44141C25);
             graphics.outline(x, y + 1, w, h - 2, hovered ? 0x8838C8B8 : 0x3335485C);
 
-            int controlW = control.getWidth();
-            int controlX = x + w - controlW - 6;
-            int controlY = y + (h - control.getHeight()) / 2;
-            control.setPosition(controlX, controlY);
+            int controlX = syncControlPosition();
             control.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
             int textMaxW = Math.max(80, controlX - x - 14);
@@ -208,12 +218,15 @@ public final class LudicrousConfigList extends ContainerObjectSelectionList<Ludi
 
         @Override
         public List<? extends GuiEventListener> children() {
-            return List.of(control);
+            if (getContentWidth() > 0) {
+                syncControlPosition();
+            }
+            return childrenList;
         }
 
         @Override
         public List<? extends NarratableEntry> narratables() {
-            return List.of(control);
+            return childrenList;
         }
     }
 

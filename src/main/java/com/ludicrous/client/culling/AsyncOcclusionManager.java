@@ -2,58 +2,130 @@ package com.ludicrous.client.culling;
 
 import com.ludicrous.bootstrap.LudicrousBootstrap;
 import com.ludicrous.config.LudicrousConfig;
+import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
+import net.minecraft.world.level.block.entity.BannerBlockEntity;
 import net.minecraft.world.level.block.entity.BeaconBlockEntity;
+import net.minecraft.world.level.block.entity.BellBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.ConduitBlockEntity;
+import net.minecraft.world.level.block.entity.EnchantingTableBlockEntity;
+import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.entity.SkullBlockEntity;
 import net.minecraft.world.level.block.entity.StructureBlockEntity;
+import net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.concurrent.ConcurrentHashMap;
+import java.lang.ref.WeakReference;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Low-priority background occlusion culling coordinator for entities, block entities, and particles.
+ * Zero-boxing, zero-render-thread-raytrace async occlusion culling coordinator for entities,
+ * block entities, and particles (Audit H1, H2, H3, M1, M2, M9).
  *
- * <p>The render thread NEVER blocks on raytracing—it performs O(1) cache lookups and queues stale
- * targets for a single daemon worker thread. Any uncached or expired target defaults conservatively
- * to VISIBLE so entities never pop out erroneously.
+ * <p>Architecture:
+ * <ul>
+ *   <li>All lookup caches ({@link Int2LongOpenHashMap} / {@link Long2LongOpenHashMap}) and in-flight
+ *       deduplication sets are owned exclusively by the render thread — zero locks, zero boxing, zero
+ *       {@code System.currentTimeMillis()} inside per-entity loops.</li>
+ *   <li>The camera snapshot and timestamp are refreshed ONCE per frame in {@link #beginFrame}.</li>
+ *   <li>A single low-priority daemon thread ({@code Ludicrous-Occlusion}) performs all 3D DDA raytraces
+ *       (including particles!) and publishes completed results into a lock-free queue drained at the start
+ *       of the next frame, tagged with a monotonic {@code generation} so teleports and world switches
+ *       never pollute fresh caches with stale results.</li>
+ *   <li>Holds only a {@link WeakReference} to {@link ClientLevel} so disconnected worlds are immediately
+ *       eligible for GC (Audit H2).</li>
+ * </ul>
  */
 public final class AsyncOcclusionManager {
     private static final long RESULT_TTL_MS = 120L;
+    private static final long PARTICLE_TTL_MS = 100L;
     private static final int MAX_PENDING_TASKS = 4096;
     private static final int MAX_CACHE_ENTRIES = 8192;
+    private static final long MISSING = Long.MIN_VALUE;
+
+    private static final byte KIND_ENTITY = 0;
+    private static final byte KIND_BLOCK_ENTITY = 1;
+    private static final byte KIND_POINT = 2;
+
+    private record CameraSnapshot(
+        WeakReference<ClientLevel> levelRef,
+        int levelIdentityHash,
+        double camX,
+        double camY,
+        double camZ,
+        long generation
+    ) {
+        static final CameraSnapshot EMPTY = new CameraSnapshot(new WeakReference<>(null), 0, 0.0, 0.0, 0.0, 0L);
+    }
 
     private record OcclusionTask(
-        boolean isEntity,
+        byte kind,
         int entityId,
-        long blockPosKey,
+        long posKey,
         double minX, double minY, double minZ,
-        double maxX, double maxY, double maxZ
+        double maxX, double maxY, double maxZ,
+        long generation
     ) {
     }
 
-    private static final ConcurrentHashMap<Integer, Long> ENTITY_CACHE = new ConcurrentHashMap<>(512);
-    private static final ConcurrentHashMap<Long, Long> BLOCK_ENTITY_CACHE = new ConcurrentHashMap<>(512);
-    private static final ConcurrentHashMap<Long, Long> POINT_CACHE = new ConcurrentHashMap<>(512);
-    private static final ConcurrentLinkedQueue<OcclusionTask> QUEUE = new ConcurrentLinkedQueue<>();
-    private static final AtomicBoolean WORKER_STARTED = new AtomicBoolean(false);
+    private record OcclusionResult(
+        byte kind,
+        int entityId,
+        long posKey,
+        long packed,
+        long generation
+    ) {
+    }
 
-    private static volatile ClientLevel activeLevel;
-    private static volatile double lastCamX;
-    private static volatile double lastCamY;
-    private static volatile double lastCamZ;
-    private static volatile int queueSizeApprox;
+    // Render-thread-only primitive maps & deduplication sets (zero boxing, zero lock contention!)
+    private static final Int2LongOpenHashMap ENTITY_CACHE = new Int2LongOpenHashMap(512);
+    private static final Long2LongOpenHashMap BLOCK_ENTITY_CACHE = new Long2LongOpenHashMap(512);
+    private static final Long2LongOpenHashMap POINT_CACHE = new Long2LongOpenHashMap(512);
+    private static final IntOpenHashSet IN_FLIGHT_ENTITIES = new IntOpenHashSet(256);
+    private static final LongOpenHashSet IN_FLIGHT_BLOCK_ENTITIES = new LongOpenHashSet(256);
+    private static final LongOpenHashSet IN_FLIGHT_POINTS = new LongOpenHashSet(256);
+
+    static {
+        ENTITY_CACHE.defaultReturnValue(MISSING);
+        BLOCK_ENTITY_CACHE.defaultReturnValue(MISSING);
+        POINT_CACHE.defaultReturnValue(MISSING);
+    }
+
+    private static final ConcurrentLinkedQueue<OcclusionTask> TASK_QUEUE = new ConcurrentLinkedQueue<>();
+    private static final ConcurrentLinkedQueue<OcclusionResult> RESULT_QUEUE = new ConcurrentLinkedQueue<>();
+    private static final AtomicInteger PENDING_TASKS = new AtomicInteger(0);
+    private static final AtomicBoolean WORKER_STARTED = new AtomicBoolean(false);
+    private static final AtomicLong GENERATION = new AtomicLong(1L);
+
+    private static volatile CameraSnapshot currentSnapshot = CameraSnapshot.EMPTY;
+
+    // Render-thread-only per-frame state
+    private static long frameNowMs = System.currentTimeMillis();
+    private static double frameCamX;
+    private static double frameCamY;
+    private static double frameCamZ;
+    private static int activeLevelIdentity;
+    private static boolean pendingClearOnRenderThread;
 
     private AsyncOcclusionManager() {
     }
@@ -67,31 +139,126 @@ public final class AsyncOcclusionManager {
         }
     }
 
+    /**
+     * Thread-safe cache invalidation request (safe from any thread, e.g. config save or disconnect).
+     * Immediately bumps generation and releases {@link ClientLevel} reference (Audit H2).
+     */
     public static void clearCaches() {
+        GENERATION.incrementAndGet();
+        currentSnapshot = CameraSnapshot.EMPTY;
+        TASK_QUEUE.clear();
+        RESULT_QUEUE.clear();
+        PENDING_TASKS.set(0);
+        pendingClearOnRenderThread = true;
+    }
+
+    /**
+     * Called ONCE per frame on the render thread before entity/block-entity/particle extraction.
+     * Refreshes the immutable camera snapshot, drains completed worker results into the primitive
+     * render-thread maps, and avoids per-entity {@code System.currentTimeMillis()} overhead (Audit H3).
+     */
+    public static void beginFrame(ClientLevel level, double camX, double camY, double camZ) {
+        if (pendingClearOnRenderThread) {
+            clearRenderThreadMaps();
+            pendingClearOnRenderThread = false;
+        }
+
+        if (level == null) {
+            if (activeLevelIdentity != 0) {
+                activeLevelIdentity = 0;
+                clearCaches();
+                clearRenderThreadMaps();
+                pendingClearOnRenderThread = false;
+            }
+            return;
+        }
+
+        frameNowMs = System.currentTimeMillis();
+        int levelId = System.identityHashCode(level);
+        boolean levelChanged = levelId != activeLevelIdentity;
+
+        double ddx = camX - frameCamX;
+        double ddy = camY - frameCamY;
+        double ddz = camZ - frameCamZ;
+        double movedSq = ddx * ddx + ddy * ddy + ddz * ddz;
+
+        if (levelChanged) {
+            activeLevelIdentity = levelId;
+            clearRenderThreadMaps();
+            TASK_QUEUE.clear();
+            RESULT_QUEUE.clear();
+            PENDING_TASKS.set(0);
+            long gen = GENERATION.incrementAndGet();
+            currentSnapshot = new CameraSnapshot(new WeakReference<>(level), levelId, camX, camY, camZ, gen);
+        } else if (movedSq > 64.0) {
+            // Genuine teleport (> 8 blocks in a single frame): invalidate immediately so no pop-in occurs
+            clearRenderThreadMaps();
+            TASK_QUEUE.clear();
+            RESULT_QUEUE.clear();
+            PENDING_TASKS.set(0);
+            long gen = GENERATION.incrementAndGet();
+            currentSnapshot = new CameraSnapshot(new WeakReference<>(level), levelId, camX, camY, camZ, gen);
+        } else {
+            long gen = currentSnapshot.generation();
+            if (movedSq > 9.0) {
+                // Fast movement (> 3 blocks/frame, e.g., elytra): bump generation so stale in-flight traces drop cleanly
+                gen = GENERATION.incrementAndGet();
+                IN_FLIGHT_ENTITIES.clear();
+                IN_FLIGHT_BLOCK_ENTITIES.clear();
+                IN_FLIGHT_POINTS.clear();
+            }
+            currentSnapshot = new CameraSnapshot(new WeakReference<>(level), levelId, camX, camY, camZ, gen);
+        }
+
+        frameCamX = camX;
+        frameCamY = camY;
+        frameCamZ = camZ;
+
+        drainWorkerResults();
+    }
+
+    private static void clearRenderThreadMaps() {
         ENTITY_CACHE.clear();
         BLOCK_ENTITY_CACHE.clear();
         POINT_CACHE.clear();
-        QUEUE.clear();
-        queueSizeApprox = 0;
+        IN_FLIGHT_ENTITIES.clear();
+        IN_FLIGHT_BLOCK_ENTITIES.clear();
+        IN_FLIGHT_POINTS.clear();
     }
 
-    private static void syncWorldAndCamera(ClientLevel level, double camX, double camY, double camZ) {
-        if (level != activeLevel) {
-            activeLevel = level;
-            clearCaches();
+    private static void drainWorkerResults() {
+        long activeGen = currentSnapshot.generation();
+        OcclusionResult res;
+        int drained = 0;
+        while (drained < 2048 && (res = RESULT_QUEUE.poll()) != null) {
+            drained++;
+            if (res.generation != activeGen) {
+                continue;
+            }
+            switch (res.kind) {
+                case KIND_ENTITY -> {
+                    IN_FLIGHT_ENTITIES.remove(res.entityId);
+                    if (ENTITY_CACHE.size() > MAX_CACHE_ENTRIES) {
+                        ENTITY_CACHE.clear();
+                    }
+                    ENTITY_CACHE.put(res.entityId, res.packed);
+                }
+                case KIND_BLOCK_ENTITY -> {
+                    IN_FLIGHT_BLOCK_ENTITIES.remove(res.posKey);
+                    if (BLOCK_ENTITY_CACHE.size() > MAX_CACHE_ENTRIES) {
+                        BLOCK_ENTITY_CACHE.clear();
+                    }
+                    BLOCK_ENTITY_CACHE.put(res.posKey, res.packed);
+                }
+                case KIND_POINT -> {
+                    IN_FLIGHT_POINTS.remove(res.posKey);
+                    if (POINT_CACHE.size() > MAX_CACHE_ENTRIES) {
+                        POINT_CACHE.clear();
+                    }
+                    POINT_CACHE.put(res.posKey, res.packed);
+                }
+            }
         }
-        // Invalidate caches quickly on large camera teleports / snaps (> 4 blocks)
-        double ddx = camX - lastCamX;
-        double ddy = camY - lastCamY;
-        double ddz = camZ - lastCamZ;
-        if (ddx * ddx + ddy * ddy + ddz * ddz > 16.0) {
-            ENTITY_CACHE.clear();
-            BLOCK_ENTITY_CACHE.clear();
-            POINT_CACHE.clear();
-        }
-        lastCamX = camX;
-        lastCamY = camY;
-        lastCamZ = camZ;
     }
 
     public static boolean isEntityOccluded(Entity entity, double camX, double camY, double camZ) {
@@ -99,7 +266,7 @@ public final class AsyncOcclusionManager {
         if (!cfg.general.masterEnabled || !cfg.culling.asyncOcclusionCulling) {
             return false;
         }
-        if (entity == null || isExemptEntity(entity, cfg)) {
+        if (entity == null || isExemptEntity(entity, camX, camY, camZ, cfg)) {
             return false;
         }
 
@@ -111,39 +278,41 @@ public final class AsyncOcclusionManager {
             return false;
         }
 
-        // Fast close safety radius check directly on render thread (zero allocation)
+        AABB cullBox = entity.getBoundingBox().inflate(0.25);
         double safeR = cfg.culling.closeSafetyRadius;
-        double dx = entity.getX() - camX;
-        double dy = entity.getY() - camY;
-        double dz = entity.getZ() - camZ;
-        double distSq = dx * dx + dy * dy + dz * dz;
-        if (distSq <= safeR * safeR) {
+        double closestDistSq = VoxelDdaRaytracer.distanceSqToBox(
+            camX, camY, camZ,
+            cullBox.minX, cullBox.minY, cullBox.minZ,
+            cullBox.maxX, cullBox.maxY, cullBox.maxZ
+        );
+        if (closestDistSq <= safeR * safeR) {
             return false;
         }
         double maxDist = cfg.culling.occlusionTraceDistance;
-        if (distSq > maxDist * maxDist) {
+        if (closestDistSq > maxDist * maxDist) {
             return false;
         }
 
         ensureWorkerStarted();
-        syncWorldAndCamera(mc.level, camX, camY, camZ);
+        if (activeLevelIdentity != System.identityHashCode(mc.level)) {
+            beginFrame(mc.level, camX, camY, camZ);
+        }
 
-        long now = System.currentTimeMillis();
         int id = entity.getId();
-        Long packed = ENTITY_CACHE.get(id);
-        if (packed != null) {
+        long packed = ENTITY_CACHE.get(id);
+        long now = frameNowMs;
+        if (packed != MISSING) {
             long ts = unpackTimestamp(packed);
             boolean occluded = unpackOccluded(packed);
             if (now - ts <= RESULT_TTL_MS) {
                 return occluded;
             }
-            // Refresh stale entry asynchronously while returning conservative last value only if recent
-            enqueueEntity(entity);
+            enqueueEntity(id, cullBox);
             return occluded && (now - ts <= RESULT_TTL_MS * 2L);
         }
 
-        enqueueEntity(entity);
-        return false; // Always default to visible until worker confirms occlusion
+        enqueueEntity(id, cullBox);
+        return false;
     }
 
     public static boolean isBlockEntityOccluded(BlockEntity blockEntity, Vec3 cameraPos) {
@@ -161,43 +330,72 @@ public final class AsyncOcclusionManager {
         }
 
         BlockPos pos = blockEntity.getBlockPos();
+        double minX = pos.getX();
+        double minY = pos.getY();
+        double minZ = pos.getZ();
+        double maxX = minX + 1.0;
+        double maxY = minY + 1.0;
+        double maxZ = minZ + 1.0;
+
+        // Expand occlusion bounds conservatively for multi-block / tall vanilla block entities (Audit M1)
+        if (blockEntity instanceof ChestBlockEntity) {
+            minX -= 1.0;
+            minZ -= 1.0;
+            maxX += 1.0;
+            maxZ += 1.0;
+        } else if (blockEntity instanceof BannerBlockEntity) {
+            minY -= 1.0;
+            maxY += 1.0;
+        } else if (blockEntity instanceof EnchantingTableBlockEntity) {
+            maxY += 0.85;
+        } else if (blockEntity instanceof ShulkerBoxBlockEntity) {
+            minX -= 0.5;
+            minY -= 0.5;
+            minZ -= 0.5;
+            maxX += 0.5;
+            maxY += 0.5;
+            maxZ += 0.5;
+        }
+
         double safeR = cfg.culling.closeSafetyRadius;
-        double dx = (pos.getX() + 0.5) - cameraPos.x;
-        double dy = (pos.getY() + 0.5) - cameraPos.y;
-        double dz = (pos.getZ() + 0.5) - cameraPos.z;
-        double distSq = dx * dx + dy * dy + dz * dz;
-        if (distSq <= safeR * safeR) {
+        double closestDistSq = VoxelDdaRaytracer.distanceSqToBox(
+            cameraPos.x, cameraPos.y, cameraPos.z,
+            minX, minY, minZ, maxX, maxY, maxZ
+        );
+        if (closestDistSq <= safeR * safeR) {
             return false;
         }
         double maxDist = cfg.culling.occlusionTraceDistance;
-        if (distSq > maxDist * maxDist) {
+        if (closestDistSq > maxDist * maxDist) {
             return false;
         }
 
         ensureWorkerStarted();
-        syncWorldAndCamera(mc.level, cameraPos.x, cameraPos.y, cameraPos.z);
+        if (activeLevelIdentity != System.identityHashCode(mc.level)) {
+            beginFrame(mc.level, cameraPos.x, cameraPos.y, cameraPos.z);
+        }
 
-        long now = System.currentTimeMillis();
         long key = pos.asLong();
-        Long packed = BLOCK_ENTITY_CACHE.get(key);
-        if (packed != null) {
+        long packed = BLOCK_ENTITY_CACHE.get(key);
+        long now = frameNowMs;
+        if (packed != MISSING) {
             long ts = unpackTimestamp(packed);
             boolean occluded = unpackOccluded(packed);
             if (now - ts <= RESULT_TTL_MS) {
                 return occluded;
             }
-            enqueueBlockEntity(pos, key);
+            enqueueBlockEntity(key, minX, minY, minZ, maxX, maxY, maxZ);
             return occluded && (now - ts <= RESULT_TTL_MS * 2L);
         }
 
-        enqueueBlockEntity(pos, key);
+        enqueueBlockEntity(key, minX, minY, minZ, maxX, maxY, maxZ);
         return false;
     }
 
     /**
-     * Lightweight cached point-occlusion check for particles behind solid walls.
-     * Quantizes particle position to integer voxel coordinates and caches results briefly to keep
-     * per-particle overhead near zero even in heavy particle storms.
+     * 100% async particle point-occlusion check (Audit H1).
+     * The render thread NEVER raytraces — uncached voxels queue off-thread and default to visible,
+     * completely eliminating frame-time p99.5 spikes during dungeon/boss particle storms.
      */
     public static boolean isParticleOccluded(double x, double y, double z, double camX, double camY, double camZ) {
         LudicrousConfig cfg = LudicrousBootstrap.config();
@@ -218,51 +416,45 @@ public final class AsyncOcclusionManager {
             return false;
         }
 
-        Minecraft mc = Minecraft.getInstance();
-        ClientLevel level = mc != null ? mc.level : null;
-        if (level == null) {
-            return false;
-        }
-        syncWorldAndCamera(level, camX, camY, camZ);
-
-        int bx = (int) Math.floor(x);
-        int by = (int) Math.floor(y);
-        int bz = (int) Math.floor(z);
+        int bx = floorInt(x);
+        int by = floorInt(y);
+        int bz = floorInt(z);
         long key = BlockPos.asLong(bx, by, bz);
 
-        long now = System.currentTimeMillis();
-        Long packed = POINT_CACHE.get(key);
-        if (packed != null && (now - unpackTimestamp(packed)) <= 100L) {
-            return unpackOccluded(packed);
+        long packed = POINT_CACHE.get(key);
+        long now = frameNowMs;
+        if (packed != MISSING) {
+            long ts = unpackTimestamp(packed);
+            boolean occluded = unpackOccluded(packed);
+            if (now - ts <= PARTICLE_TTL_MS) {
+                return occluded;
+            }
+            enqueuePoint(key, bx, by, bz);
+            return occluded && (now - ts <= PARTICLE_TTL_MS * 2L);
         }
 
-        int maxSteps = Math.min(256, (int) Math.ceil(Math.sqrt(distSq) * 1.5) + 2);
-        boolean occluded = VoxelDdaRaytracer.isPointOccluded(
-            camX, camY, camZ,
-            bx + 0.5, by + 0.5, bz + 0.5,
-            maxSteps,
-            (sx, sy, sz) -> isOpaqueFullBlockSafe(level, sx, sy, sz)
-        );
-        if (POINT_CACHE.size() > MAX_CACHE_ENTRIES) {
-            POINT_CACHE.clear();
-        }
-        POINT_CACHE.put(key, packResult(now, occluded));
-        return occluded;
+        ensureWorkerStarted();
+        enqueuePoint(key, bx, by, bz);
+        return false;
     }
 
-    private static boolean isExemptEntity(Entity entity, LudicrousConfig cfg) {
+    private static boolean isExemptEntity(Entity entity, double camX, double camY, double camZ, LudicrousConfig cfg) {
         if (cfg.culling.exemptGlowingEntities && entity.isCurrentlyGlowing()) {
             return true;
         }
         if (entity instanceof EnderDragon || entity instanceof WitherBoss) {
             return true;
         }
+        // Leashed entities render a visible leash line extending well beyond their body AABB (Audit M2)
+        if (entity instanceof Leashable leashable && leashable.isLeashed()) {
+            return true;
+        }
         if (cfg.hypixel.skyblockModSafetyExemptions && entity.hasCustomName() && entity.isInvisible()) {
-            // Never accidentally hide floating Skyblock quest/boss/dungeon marker holograms within medium range
-            double dx = entity.getX() - lastCamX;
-            double dy = entity.getY() - lastCamY;
-            double dz = entity.getZ() - lastCamZ;
-            if (dx * dx + dy * dy + dz * dz < 256.0) { // within 16 blocks
+            // Measure against live (camX, camY, camZ), never stale coordinates (Audit H3)
+            double dx = entity.getX() - camX;
+            double dy = entity.getY() - camY;
+            double dz = entity.getZ() - camZ;
+            if (dx * dx + dy * dy + dz * dz < 256.0) {
                 return true;
             }
         }
@@ -270,97 +462,147 @@ public final class AsyncOcclusionManager {
     }
 
     private static boolean isExemptBlockEntity(BlockEntity blockEntity) {
-        return blockEntity instanceof BeaconBlockEntity
+        if (blockEntity instanceof BeaconBlockEntity
             || blockEntity instanceof TheEndGatewayBlockEntity
-            || blockEntity instanceof StructureBlockEntity;
+            || blockEntity instanceof StructureBlockEntity
+            || blockEntity instanceof ConduitBlockEntity
+            || blockEntity instanceof BellBlockEntity) {
+            return true;
+        }
+        // Real conservative vanilla-only allowlist when Create/Flywheel is loaded (Audit M1, M9)
+        if (LudicrousBootstrap.isCreateOrFlywheelLoaded()) {
+            return !(blockEntity instanceof ChestBlockEntity
+                || blockEntity instanceof EnderChestBlockEntity
+                || blockEntity instanceof SignBlockEntity
+                || blockEntity instanceof SkullBlockEntity
+                || blockEntity instanceof BannerBlockEntity
+                || blockEntity instanceof ShulkerBoxBlockEntity
+                || blockEntity instanceof EnchantingTableBlockEntity);
+        }
+        return false;
     }
 
-    private static void enqueueEntity(Entity entity) {
-        if (queueSizeApprox >= MAX_PENDING_TASKS) {
+    private static void enqueueEntity(int id, AABB box) {
+        if (!IN_FLIGHT_ENTITIES.add(id)) {
             return;
         }
-        AABB box = entity.getBoundingBox();
-        QUEUE.offer(new OcclusionTask(
-            true,
-            entity.getId(),
+        if (PENDING_TASKS.get() >= MAX_PENDING_TASKS) {
+            IN_FLIGHT_ENTITIES.remove(id);
+            return;
+        }
+        PENDING_TASKS.incrementAndGet();
+        TASK_QUEUE.offer(new OcclusionTask(
+            KIND_ENTITY,
+            id,
             0L,
             box.minX, box.minY, box.minZ,
-            box.maxX, box.maxY, box.maxZ
+            box.maxX, box.maxY, box.maxZ,
+            currentSnapshot.generation()
         ));
-        queueSizeApprox++;
     }
 
-    private static void enqueueBlockEntity(BlockPos pos, long key) {
-        if (queueSizeApprox >= MAX_PENDING_TASKS) {
+    private static void enqueueBlockEntity(
+        long key,
+        double minX, double minY, double minZ,
+        double maxX, double maxY, double maxZ
+    ) {
+        if (!IN_FLIGHT_BLOCK_ENTITIES.add(key)) {
             return;
         }
-        QUEUE.offer(new OcclusionTask(
-            false,
+        if (PENDING_TASKS.get() >= MAX_PENDING_TASKS) {
+            IN_FLIGHT_BLOCK_ENTITIES.remove(key);
+            return;
+        }
+        PENDING_TASKS.incrementAndGet();
+        TASK_QUEUE.offer(new OcclusionTask(
+            KIND_BLOCK_ENTITY,
             0,
             key,
-            pos.getX(), pos.getY(), pos.getZ(),
-            pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 1.0
+            minX, minY, minZ,
+            maxX, maxY, maxZ,
+            currentSnapshot.generation()
         ));
-        queueSizeApprox++;
+    }
+
+    private static void enqueuePoint(long key, int bx, int by, int bz) {
+        if (!IN_FLIGHT_POINTS.add(key)) {
+            return;
+        }
+        if (PENDING_TASKS.get() >= MAX_PENDING_TASKS) {
+            IN_FLIGHT_POINTS.remove(key);
+            return;
+        }
+        PENDING_TASKS.incrementAndGet();
+        TASK_QUEUE.offer(new OcclusionTask(
+            KIND_POINT,
+            0,
+            key,
+            bx + 0.5, by + 0.5, bz + 0.5,
+            bx + 0.5, by + 0.5, bz + 0.5,
+            currentSnapshot.generation()
+        ));
     }
 
     private static void workerLoop() {
         while (true) {
             try {
-                OcclusionTask task = QUEUE.poll();
+                OcclusionTask task = TASK_QUEUE.poll();
                 if (task == null) {
-                    queueSizeApprox = 0;
-                    Thread.sleep(4L);
+                    PENDING_TASKS.set(0);
+                    Thread.sleep(3L);
                     continue;
                 }
-                if (queueSizeApprox > 0) {
-                    queueSizeApprox--;
-                }
+                PENDING_TASKS.decrementAndGet();
 
-                ClientLevel level = activeLevel;
+                CameraSnapshot snap = currentSnapshot;
+                if (task.generation != snap.generation) {
+                    continue;
+                }
+                ClientLevel level = snap.levelRef.get();
                 if (level == null) {
                     continue;
                 }
 
                 LudicrousConfig cfg = LudicrousBootstrap.config();
-                double camX = lastCamX;
-                double camY = lastCamY;
-                double camZ = lastCamZ;
-
-                boolean occluded = VoxelDdaRaytracer.isBoxOccluded(
-                    camX, camY, camZ,
-                    task.minX, task.minY, task.minZ,
-                    task.maxX, task.maxY, task.maxZ,
-                    cfg.culling.closeSafetyRadius,
-                    cfg.culling.occlusionTraceDistance,
-                    (bx, by, bz) -> isOpaqueFullBlockSafe(level, bx, by, bz)
-                );
-
-                long now = System.currentTimeMillis();
-                long packed = packResult(now, occluded);
-                if (task.isEntity) {
-                    if (ENTITY_CACHE.size() > MAX_CACHE_ENTRIES) {
-                        ENTITY_CACHE.clear();
-                    }
-                    ENTITY_CACHE.put(task.entityId, packed);
+                boolean occluded;
+                if (task.kind == KIND_POINT) {
+                    double dx = task.minX - snap.camX;
+                    double dy = task.minY - snap.camY;
+                    double dz = task.minZ - snap.camZ;
+                    int maxSteps = Math.min(256, (int) Math.ceil(Math.sqrt(dx * dx + dy * dy + dz * dz) * 1.5) + 2);
+                    occluded = VoxelDdaRaytracer.isPointOccluded(
+                        snap.camX, snap.camY, snap.camZ,
+                        task.minX, task.minY, task.minZ,
+                        maxSteps,
+                        (bx, by, bz) -> isOpaqueFullBlockSafe(level, bx, by, bz)
+                    );
                 } else {
-                    if (BLOCK_ENTITY_CACHE.size() > MAX_CACHE_ENTRIES) {
-                        BLOCK_ENTITY_CACHE.clear();
-                    }
-                    BLOCK_ENTITY_CACHE.put(task.blockPosKey, packed);
+                    occluded = VoxelDdaRaytracer.isBoxOccluded(
+                        snap.camX, snap.camY, snap.camZ,
+                        task.minX, task.minY, task.minZ,
+                        task.maxX, task.maxY, task.maxZ,
+                        cfg.culling.closeSafetyRadius,
+                        cfg.culling.occlusionTraceDistance,
+                        (bx, by, bz) -> isOpaqueFullBlockSafe(level, bx, by, bz)
+                    );
+                }
+
+                if (currentSnapshot.generation == task.generation) {
+                    long packed = packResult(System.currentTimeMillis(), occluded);
+                    RESULT_QUEUE.offer(new OcclusionResult(task.kind, task.entityId, task.posKey, packed, task.generation));
                 }
             } catch (Throwable ignored) {
-                // Never crash the occlusion background thread on concurrent chunk unload/reload
+                // Never crash the occlusion background thread on concurrent chunk unload/palette resize
             }
         }
     }
 
     /**
-     * Lock-free, non-blocking chunk opacity lookup safe from the background worker thread.
+     * Lock-free, non-blocking chunk opacity lookup safe from both render and background threads.
      * Conservatively returns {@code false} for out-of-bounds, unloaded chunks, or non-solid blocks.
      */
-    private static boolean isOpaqueFullBlockSafe(ClientLevel level, int bx, int by, int bz) {
-        if (by < level.getMinY() || by > level.getMaxY()) {
+    public static boolean isOpaqueFullBlockSafe(ClientLevel level, int bx, int by, int bz) {
+        if (level == null || by < level.getMinY() || by > level.getMaxY()) {
             return false;
         }
         LevelChunk chunk = level.getChunkSource().getChunkNow(bx >> 4, bz >> 4);
@@ -378,6 +620,11 @@ public final class AsyncOcclusionManager {
         }
         BlockState state = section.getBlockState(bx & 15, by & 15, bz & 15);
         return state.canOcclude() && state.isSolidRender();
+    }
+
+    private static int floorInt(double v) {
+        int i = (int) v;
+        return v < i ? i - 1 : i;
     }
 
     private static long packResult(long timestampMs, boolean occluded) {

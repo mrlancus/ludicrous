@@ -4,6 +4,7 @@ import com.ludicrous.bootstrap.LudicrousBootstrap;
 import com.ludicrous.config.LudicrousConfig;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.PlainTextContents;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -13,8 +14,10 @@ import java.util.Objects;
  * Bounded LRU cache for laid-out {@link Font.PreparedText} glyph geometry on floating nametags
  * and Hypixel Skyblock holograms.
  *
- * <p>Skips caching for obfuscated ({@code §k}) animated text and auto-invalidates if the
- * {@link Font} instance changes (e.g., on resource pack reload) for 100% vanilla visual parity.
+ * <p>Skips caching for obfuscated ({@code §k}) animated text (both {@code Style#isObfuscated()}
+ * and legacy literal {@code §k} sequences), auto-invalidates on {@link LudicrousBootstrap#fontReloadEpoch()}
+ * changes (F3+T / resource pack reload / Force Unicode toggle, Audit C3), and avoids per-call
+ * lambda allocations on cache hits (Audit M5).
  */
 public final class HologramTextCache {
     public record CacheKey(
@@ -30,6 +33,7 @@ public final class HologramTextCache {
     }
 
     private Font lastFont;
+    private int lastFontEpoch = -1;
     private int currentMaxEntries;
     private final LinkedHashMap<CacheKey, Font.PreparedText> lru;
 
@@ -41,6 +45,57 @@ public final class HologramTextCache {
                 return size() > HologramTextCache.this.currentMaxEntries;
             }
         };
+    }
+
+    /**
+     * Zero-lambda fast lookup + prepare path for {@code NameTagFeatureRenderer}.
+     */
+    public Font.PreparedText getOrPrepareDirect(
+        Font font,
+        Component text,
+        float x,
+        float y,
+        int color,
+        int backgroundColor
+    ) {
+        LudicrousConfig cfg = LudicrousBootstrap.config();
+        if (!cfg.general.masterEnabled || !cfg.hypixel.hologramGlyphLayoutCache || font == null || text == null) {
+            return null;
+        }
+
+        int epoch = LudicrousBootstrap.fontReloadEpoch();
+        if (font != this.lastFont || epoch != this.lastFontEpoch) {
+            this.lru.clear();
+            this.lastFont = font;
+            this.lastFontEpoch = epoch;
+        }
+        this.currentMaxEntries = Math.max(128, cfg.hypixel.hologramCacheMaxEntries);
+
+        CacheKey key = CacheKey.of(text, x, y, color, backgroundColor);
+        Font.PreparedText cached = this.lru.get(key);
+        if (cached != null) {
+            LudicrousBootstrap.metrics().recordCachedHologramDraw();
+            return cached;
+        }
+
+        // Only scan for obfuscated (§k) text on cache miss — cached entries are guaranteed non-obfuscated (Audit M5)
+        if (containsObfuscatedStyle(text)) {
+            return null;
+        }
+
+        Font.PreparedText prepared = font.prepareText(
+            text.getVisualOrderText(),
+            x,
+            y,
+            color,
+            false,
+            false,
+            backgroundColor
+        );
+        if (prepared != null) {
+            this.lru.put(key, prepared);
+        }
+        return prepared;
     }
 
     public Font.PreparedText getOrPrepare(
@@ -56,13 +111,15 @@ public final class HologramTextCache {
         if (!cfg.general.masterEnabled || !cfg.hypixel.hologramGlyphLayoutCache) {
             return supplier.get();
         }
-        if (font == null || text == null || containsObfuscatedStyle(text)) {
+        if (font == null || text == null) {
             return supplier.get();
         }
 
-        if (font != this.lastFont) {
+        int epoch = LudicrousBootstrap.fontReloadEpoch();
+        if (font != this.lastFont || epoch != this.lastFontEpoch) {
             this.lru.clear();
             this.lastFont = font;
+            this.lastFontEpoch = epoch;
         }
         this.currentMaxEntries = Math.max(128, cfg.hypixel.hologramCacheMaxEntries);
 
@@ -71,6 +128,10 @@ public final class HologramTextCache {
         if (cached != null) {
             LudicrousBootstrap.metrics().recordCachedHologramDraw();
             return cached;
+        }
+
+        if (containsObfuscatedStyle(text)) {
+            return supplier.get();
         }
 
         Font.PreparedText prepared = supplier.get();
@@ -83,6 +144,7 @@ public final class HologramTextCache {
     public void clear() {
         this.lru.clear();
         this.lastFont = null;
+        this.lastFontEpoch = -1;
     }
 
     public int size() {
@@ -91,7 +153,7 @@ public final class HologramTextCache {
 
     /**
      * Checks recursively whether a {@link Component} tree contains any obfuscated ({@code §k})
-     * style segment whose glyphs randomize every frame and therefore must not be cached.
+     * style segment or legacy {@code §k} literal sequence whose glyphs randomize every frame.
      */
     public static boolean containsObfuscatedStyle(Component component) {
         if (component == null) {
@@ -100,10 +162,31 @@ public final class HologramTextCache {
         if (component.getStyle().isObfuscated()) {
             return true;
         }
+        if (component.getContents() instanceof PlainTextContents plain) {
+            String literal = plain.text();
+            if (containsLegacyObfuscatedCode(literal)) {
+                return true;
+            }
+        }
         for (Component sibling : component.getSiblings()) {
             if (containsObfuscatedStyle(sibling)) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    private static boolean containsLegacyObfuscatedCode(String s) {
+        if (s == null || s.length() < 2) {
+            return false;
+        }
+        int idx = s.indexOf('\u00A7');
+        while (idx >= 0 && idx + 1 < s.length()) {
+            char code = s.charAt(idx + 1);
+            if (code == 'k' || code == 'K') {
+                return true;
+            }
+            idx = s.indexOf('\u00A7', idx + 2);
         }
         return false;
     }

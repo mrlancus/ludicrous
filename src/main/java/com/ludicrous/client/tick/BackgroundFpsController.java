@@ -14,26 +14,56 @@ public final class BackgroundFpsController {
     private BackgroundFpsController() {
     }
 
-    public static Decision evaluate(
+    /**
+     * Zero-allocation framerate cap evaluation for the per-frame render loop (Audit L3).
+     */
+    public static int evaluateLimit(
         int vanillaLimit,
         boolean focused,
         boolean minimizedOrIconified,
         LudicrousConfig config
     ) {
         if (config == null || !config.general.masterEnabled || !config.tick.backgroundFpsThrottling) {
-            return new Decision(vanillaLimit, LudicrousRuntimeMetrics.ThrottleState.NORMAL);
+            return vanillaLimit;
         }
-
         if (minimizedOrIconified) {
-            int capped = Math.max(1, Math.min(vanillaLimit, config.tick.minimizedFpsLimit));
-            return new Decision(capped, LudicrousRuntimeMetrics.ThrottleState.MINIMIZED);
+            return Math.max(1, Math.min(vanillaLimit, config.tick.minimizedFpsLimit));
         }
-
         if (!focused) {
-            int capped = Math.max(1, Math.min(vanillaLimit, config.tick.unfocusedFpsLimit));
-            return new Decision(capped, LudicrousRuntimeMetrics.ThrottleState.UNFOCUSED);
+            return Math.max(1, Math.min(vanillaLimit, config.tick.unfocusedFpsLimit));
         }
+        return vanillaLimit;
+    }
 
-        return new Decision(vanillaLimit, LudicrousRuntimeMetrics.ThrottleState.NORMAL);
+    /**
+     * Zero-allocation throttle state classification for telemetry.
+     */
+    public static LudicrousRuntimeMetrics.ThrottleState evaluateState(
+        boolean focused,
+        boolean minimizedOrIconified,
+        LudicrousConfig config
+    ) {
+        if (config == null || !config.general.masterEnabled || !config.tick.backgroundFpsThrottling) {
+            return LudicrousRuntimeMetrics.ThrottleState.NORMAL;
+        }
+        if (minimizedOrIconified) {
+            return LudicrousRuntimeMetrics.ThrottleState.MINIMIZED;
+        }
+        if (!focused) {
+            return LudicrousRuntimeMetrics.ThrottleState.UNFOCUSED;
+        }
+        return LudicrousRuntimeMetrics.ThrottleState.NORMAL;
+    }
+
+    public static Decision evaluate(
+        int vanillaLimit,
+        boolean focused,
+        boolean minimizedOrIconified,
+        LudicrousConfig config
+    ) {
+        return new Decision(
+            evaluateLimit(vanillaLimit, focused, minimizedOrIconified, config),
+            evaluateState(focused, minimizedOrIconified, config)
+        );
     }
 }

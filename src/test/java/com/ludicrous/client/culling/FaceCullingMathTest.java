@@ -33,12 +33,22 @@ class FaceCullingMathTest {
     }
 
     @Test
-    void leafCullingModesFollowExpectedAggressiveness() {
+    void leafCullingModesFollowExpectedAggressivenessAndWorkOnPersistentLeaves() {
+        // OFF never skips
         assertFalse(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.OFF, Direction.UP, 1, 1));
+        // DEPTH_1 skips all shared faces even on persistent leaves (distance = 7)
         assertTrue(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.DEPTH_1, Direction.UP, 7, 7));
-        assertTrue(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.DEPTH_2, Direction.NORTH, 3, 4));
-        assertFalse(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.DEPTH_2, Direction.NORTH, 6, 7));
-        assertTrue(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.HOLLOW, Direction.EAST, 2, 3));
-        assertFalse(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.HOLLOW, Direction.EAST, 4, 5));
+        assertTrue(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.DEPTH_1, Direction.NORTH, 7, 7));
+        // CHECKERED skips strictly POSITIVE faces (exact 50% shared-face cut with zero holes)
+        assertTrue(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.CHECKERED, Direction.EAST, 7, 7));
+        assertFalse(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.CHECKERED, Direction.WEST, 7, 7));
+        // DEPTH_2 skips horizontal shared faces + UP, keeps DOWN
+        assertTrue(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.DEPTH_2, Direction.NORTH, 7, 7));
+        assertTrue(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.DEPTH_2, Direction.UP, 7, 7));
+        assertFalse(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.DEPTH_2, Direction.DOWN, 7, 7));
+        // HOLLOW skips only vertical interior faces (UP/DOWN), preserving horizontal silhouettes
+        assertTrue(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.HOLLOW, Direction.UP, 7, 7));
+        assertTrue(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.HOLLOW, Direction.DOWN, 7, 7));
+        assertFalse(FaceCullingMath.shouldSkipAdjacentLeafFace(LeafCullingMode.HOLLOW, Direction.EAST, 7, 7));
     }
 }

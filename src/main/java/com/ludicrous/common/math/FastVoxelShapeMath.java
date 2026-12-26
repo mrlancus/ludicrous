@@ -6,8 +6,9 @@ import net.minecraft.world.phys.shapes.DiscreteVoxelShape;
 import net.minecraft.world.phys.shapes.Shapes;
 
 /**
- * Pure, 100% vanilla-parity fast collision solver for single-AABB {@code VoxelShape}s
- * (full cubes, slabs, carpets, chests, etc.) which account for the vast majority of terrain collisions.
+ * Pure, 100% vanilla-parity fast collision and intersection solver for single-AABB
+ * {@code VoxelShape}s (full cubes, slabs, carpets, chests, etc.) which account for
+ * the vast majority of terrain collisions.
  */
 public final class FastVoxelShapeMath {
     private static final double EPSILON = Shapes.EPSILON; // 1.0E-7
@@ -25,6 +26,19 @@ public final class FastVoxelShapeMath {
             && shape.getYSize() == 1
             && shape.getZSize() == 1
             && shape.isFull(0, 0, 0);
+    }
+
+    /**
+     * Exact vanilla-equivalent {@code Shapes.joinIsNotEmpty(a, b, BooleanOp.AND)} for two
+     * single-cell axis-aligned boxes. Eliminates nested lambdas and {@code IndexMerger} allocations.
+     */
+    public static boolean boxesIntersect(
+        SingleBoxShapeView.SingleBoxBounds a,
+        SingleBoxShapeView.SingleBoxBounds b
+    ) {
+        return a.maxX() - EPSILON > b.minX() && b.maxX() - EPSILON > a.minX()
+            && a.maxY() - EPSILON > b.minY() && b.maxY() - EPSILON > a.minY()
+            && a.maxZ() - EPSILON > b.minZ() && b.maxZ() - EPSILON > a.minZ();
     }
 
     /**
@@ -74,12 +88,13 @@ public final class FastVoxelShapeMath {
         double entityMax,
         double maxDist
     ) {
-        if (maxDist > 0.0 && entityMax <= shapeMin + EPSILON) {
+        // Strict inequality matches vanilla VoxelShape#collideX findIndex(axis, entityMax - 1e-7) + 1 (Audit M11)
+        if (maxDist > 0.0 && entityMax - EPSILON < shapeMin) {
             double gap = shapeMin - entityMax;
             if (gap >= -EPSILON) {
                 return Math.min(maxDist, gap);
             }
-        } else if (maxDist < 0.0 && entityMin >= shapeMax - EPSILON) {
+        } else if (maxDist < 0.0 && entityMin + EPSILON > shapeMax) {
             double gap = shapeMax - entityMin;
             if (gap <= EPSILON) {
                 return Math.max(maxDist, gap);

@@ -15,9 +15,9 @@ import java.util.function.Supplier;
  * Bounded LRU cache for {@link Font.PreparedText} instances produced by Minecraft 26.2's
  * {@code TextFeatureRenderer} (signs, 3D world text, boards).
  *
- * <p>Uses a lightweight 128-bit style-aware {@link FormattedCharSink} fingerprinter so unchanged
- * sign/world text lines skip per-frame glyph shaping while obfuscated ({@code §k}) text always
- * bypasses the cache. 100% Blaze3D-safe (zero raw OpenGL calls).
+ * <p>Uses a reusable 128-bit style-aware {@link FormattedCharSink} fingerprinter (zero per-call
+ * sink allocation, Audit M5), auto-invalidates on {@link LudicrousBootstrap#fontReloadEpoch()}
+ * changes (Audit C3), and bypasses obfuscated ({@code §k}) text. 100% Blaze3D-safe.
  */
 public final class PreparedTextBatchCache {
     public record TextFingerprint(
@@ -32,8 +32,43 @@ public final class PreparedTextBatchCache {
     ) {
     }
 
+    private static final class ReusableSink implements FormattedCharSink {
+        long h1;
+        long h2;
+        int count;
+        boolean obfuscated;
+
+        void reset() {
+            this.h1 = 0xcbf29ce484222325L;
+            this.h2 = 0x100000001b3L;
+            this.count = 0;
+            this.obfuscated = false;
+        }
+
+        @Override
+        public boolean accept(int index, Style style, int codePoint) {
+            if (style != null && style.isObfuscated()) {
+                this.obfuscated = true;
+                return false;
+            }
+            int styleHash = style != null ? style.hashCode() : 0;
+            long a = this.h1;
+            a ^= codePoint;
+            a *= 0x100000001b3L;
+            a ^= styleHash;
+            a *= 0x100000001b3L;
+            this.h1 = a;
+
+            this.h2 = this.h2 * 0x9e3779b97f4a7c15L + (((long) codePoint << 32) ^ (styleHash & 0xffffffffL));
+            this.count++;
+            return true;
+        }
+    }
+
     private Font lastFont;
+    private int lastFontEpoch = -1;
     private final int maxEntries;
+    private final ReusableSink reusableSink = new ReusableSink();
     private final LinkedHashMap<TextFingerprint, Font.PreparedText> lru;
 
     public PreparedTextBatchCache(int maxEntries) {
@@ -61,31 +96,8 @@ public final class PreparedTextBatchCache {
         if (seq == null) {
             return null;
         }
-        final class Sink implements FormattedCharSink {
-            long h1 = 0xcbf29ce484222325L;
-            long h2 = 0x100000001b3L;
-            int count = 0;
-            boolean obfuscated = false;
-
-            @Override
-            public boolean accept(int index, Style style, int codePoint) {
-                if (style != null && style.isObfuscated()) {
-                    obfuscated = true;
-                    return false;
-                }
-                int styleHash = style != null ? style.hashCode() : 0;
-                h1 ^= codePoint;
-                h1 *= 0x100000001b3L;
-                h1 ^= styleHash;
-                h1 *= 0x100000001b3L;
-
-                h2 = h2 * 0x9e3779b97f4a7c15L + ((long) codePoint << 32) ^ (styleHash & 0xffffffffL);
-                count++;
-                return true;
-            }
-        }
-
-        Sink sink = new Sink();
+        ReusableSink sink = new ReusableSink();
+        sink.reset();
         seq.accept(sink);
         if (sink.obfuscated) {
             return null;
@@ -100,6 +112,73 @@ public final class PreparedTextBatchCache {
             dropShadow,
             backgroundColor
         );
+    }
+
+    private TextFingerprint fingerprintReusable(
+        FormattedCharSequence seq,
+        float x,
+        float y,
+        int color,
+        boolean dropShadow,
+        int backgroundColor
+    ) {
+        reusableSink.reset();
+        seq.accept(reusableSink);
+        if (reusableSink.obfuscated) {
+            return null;
+        }
+        return new TextFingerprint(
+            reusableSink.h1,
+            reusableSink.h2,
+            reusableSink.count,
+            Float.floatToIntBits(x),
+            Float.floatToIntBits(y),
+            color,
+            dropShadow,
+            backgroundColor
+        );
+    }
+
+    /**
+     * Zero-lambda fast path for {@code TextFeatureRenderer#buildGroup}.
+     */
+    public Font.PreparedText getOrPrepareDirect(
+        Font font,
+        FormattedCharSequence seq,
+        float x,
+        float y,
+        int color,
+        boolean dropShadow,
+        int backgroundColor
+    ) {
+        LudicrousConfig cfg = LudicrousBootstrap.config();
+        if (!cfg.general.masterEnabled || !cfg.render.immediateModeBatching || font == null || seq == null) {
+            return font.prepareText(seq, x, y, color, dropShadow, false, backgroundColor);
+        }
+
+        int epoch = LudicrousBootstrap.fontReloadEpoch();
+        if (font != this.lastFont || epoch != this.lastFontEpoch) {
+            this.lru.clear();
+            this.lastFont = font;
+            this.lastFontEpoch = epoch;
+        }
+
+        TextFingerprint key = fingerprintReusable(seq, x, y, color, dropShadow, backgroundColor);
+        if (key == null) {
+            return font.prepareText(seq, x, y, color, dropShadow, false, backgroundColor);
+        }
+
+        Font.PreparedText cached = this.lru.get(key);
+        if (cached != null) {
+            LudicrousBootstrap.metrics().recordBatchedTextDraw();
+            return cached;
+        }
+
+        Font.PreparedText prepared = font.prepareText(seq, x, y, color, dropShadow, false, backgroundColor);
+        if (prepared != null) {
+            this.lru.put(key, prepared);
+        }
+        return prepared;
     }
 
     public Font.PreparedText getOrPrepare(
@@ -117,12 +196,14 @@ public final class PreparedTextBatchCache {
             return supplier.get();
         }
 
-        if (font != this.lastFont) {
+        int epoch = LudicrousBootstrap.fontReloadEpoch();
+        if (font != this.lastFont || epoch != this.lastFontEpoch) {
             this.lru.clear();
             this.lastFont = font;
+            this.lastFontEpoch = epoch;
         }
 
-        TextFingerprint key = fingerprint(seq, x, y, color, dropShadow, backgroundColor);
+        TextFingerprint key = fingerprintReusable(seq, x, y, color, dropShadow, backgroundColor);
         if (key == null) {
             return supplier.get();
         }
@@ -147,5 +228,6 @@ public final class PreparedTextBatchCache {
     public void clear() {
         lru.clear();
         lastFont = null;
+        lastFontEpoch = -1;
     }
 }

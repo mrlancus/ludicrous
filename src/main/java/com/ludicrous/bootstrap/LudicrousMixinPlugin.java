@@ -13,7 +13,7 @@ import java.util.Set;
  * Early-bootstrap Mixin config plugin that enforces:
  * 1. Strict client vs. server side boundaries.
  * 2. Auto-yielding when overlapping performance mods are installed.
- * 3. Per-module user configuration toggles and master kill switch.
+ * 3. Startup-only module gating while letting runtime-toggleable mixins respond live to F9 & Mod Menu.
  */
 public final class LudicrousMixinPlugin implements IMixinConfigPlugin {
     @Override
@@ -43,6 +43,15 @@ public final class LudicrousMixinPlugin implements IMixinConfigPlugin {
 
         OptimizationModule module = moduleOpt.get();
         if (LudicrousBootstrap.config().general.autoCompatYielding
+            && mixinClassName.endsWith(".FastBiomeLookupMixin")
+            && LudicrousBootstrap.compatReport().yieldedTo(OptimizationModule.FAST_VOXEL_SHAPE_MATH).contains("Lithium")) {
+            LudicrousConstants.LOGGER.info(
+                "Skipping mixin {} — Auto-yielded to Lithium biome access optimization",
+                mixinClassName
+            );
+            return false;
+        }
+        if (LudicrousBootstrap.config().general.autoCompatYielding
             && LudicrousBootstrap.compatReport().isYielded(module)) {
             LudicrousConstants.LOGGER.info(
                 "Skipping mixin {} ({}) — {}",
@@ -52,9 +61,10 @@ public final class LudicrousMixinPlugin implements IMixinConfigPlugin {
             );
             return false;
         }
-        // For M1 and M3 lightweight runtime-toggleable client mixins, allow loading unless yielded so
-        // in-game Mod Menu toggles, presets, and Master Switch take effect immediately without a restart.
-        if (module.milestone() == 1 || module.milestone() == 3 || module.milestone() == 4) {
+
+        // Runtime-toggleable mixins load unconditionally (unless yielded) so in-game Mod Menu
+        // toggles, presets, and F9 live A/B switching work immediately without restarting.
+        if (!module.requiresRestart()) {
             return true;
         }
 

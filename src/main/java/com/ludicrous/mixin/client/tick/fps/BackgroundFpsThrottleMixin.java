@@ -1,7 +1,9 @@
 package com.ludicrous.mixin.client.tick.fps;
 
 import com.ludicrous.bootstrap.LudicrousBootstrap;
+import com.ludicrous.bootstrap.LudicrousRuntimeMetrics;
 import com.ludicrous.client.tick.BackgroundFpsController;
+import com.ludicrous.config.LudicrousConfig;
 import com.mojang.blaze3d.platform.FramerateLimitTracker;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
@@ -14,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Throttles framerate automatically when the Minecraft window is unfocused or minimized using
- * Blaze3D's {@link Window} state — zero raw GLFW or OpenGL calls.
+ * Blaze3D's {@link Window} state — zero raw GLFW/OpenGL calls and zero per-frame allocations.
  */
 @Mixin(FramerateLimitTracker.class)
 public final class BackgroundFpsThrottleMixin {
@@ -32,17 +34,14 @@ public final class BackgroundFpsThrottleMixin {
 
         boolean focused = window.isFocused();
         boolean minimized = window.isIconified() || window.isMinimized();
+        LudicrousConfig cfg = LudicrousBootstrap.config();
 
-        BackgroundFpsController.Decision decision = BackgroundFpsController.evaluate(
-            vanillaLimit,
-            focused,
-            minimized,
-            LudicrousBootstrap.config()
-        );
-        LudicrousBootstrap.metrics().updateThrottleState(decision.state(), decision.framerateLimit());
+        int capped = BackgroundFpsController.evaluateLimit(vanillaLimit, focused, minimized, cfg);
+        LudicrousRuntimeMetrics.ThrottleState state = BackgroundFpsController.evaluateState(focused, minimized, cfg);
+        LudicrousBootstrap.metrics().updateThrottleState(state, capped);
 
-        if (decision.framerateLimit() != vanillaLimit) {
-            cir.setReturnValue(decision.framerateLimit());
+        if (capped != vanillaLimit) {
+            cir.setReturnValue(capped);
         }
     }
 }

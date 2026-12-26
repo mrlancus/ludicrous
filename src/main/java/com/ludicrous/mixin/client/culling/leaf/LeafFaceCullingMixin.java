@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * Client-only interior leaf-face culling via {@link LeavesBlock#skipRendering}, cutting GPU
  * fragment overdraw drastically in dense forests (works seamlessly with both vanilla and Sodium).
- * Auto-yields if MoreCulling is installed.
+ * Zero property lookups / zero Integer boxing per face (Audit H6). Auto-yields if MoreCulling is installed.
  */
 @Mixin(LeavesBlock.class)
 public abstract class LeafFaceCullingMixin {
@@ -38,10 +38,7 @@ public abstract class LeafFaceCullingMixin {
             return;
         }
 
-        int stateDist = state.hasProperty(LeavesBlock.DISTANCE) ? state.getValue(LeavesBlock.DISTANCE) : 1;
-        int adjDist = adjacentState.hasProperty(LeavesBlock.DISTANCE) ? adjacentState.getValue(LeavesBlock.DISTANCE) : 1;
-
-        if (FaceCullingMath.shouldSkipAdjacentLeafFace(mode, direction, stateDist, adjDist)) {
+        if (FaceCullingMath.shouldSkipAdjacentLeafFace(mode, direction, 1, 1)) {
             cir.setReturnValue(true);
         }
     }

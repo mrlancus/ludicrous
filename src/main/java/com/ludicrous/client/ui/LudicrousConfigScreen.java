@@ -34,10 +34,10 @@ public final class LudicrousConfigScreen extends Screen {
     private enum Tab {
         OVERVIEW("Overview"),
         GENERAL("General"),
-        TICK("Tick & Thermal"),
-        MEMORY("Memory & Math"),
-        CULLING("Culling & Hypixel"),
-        RENDER_SERVER("Render & Server");
+        TICK("Tick"),
+        MEMORY("Memory"),
+        CULLING("Culling"),
+        RENDER_SERVER("Render");
 
         final String label;
 
@@ -50,6 +50,7 @@ public final class LudicrousConfigScreen extends Screen {
     private final LudicrousConfig workingConfig;
     private Tab activeTab = Tab.OVERVIEW;
     private LudicrousConfigList listWidget;
+    private Button presetCycleButton;
     private Button copyDiagnosticsButton;
     private long copiedFeedbackUntilMs = 0L;
 
@@ -74,7 +75,7 @@ public final class LudicrousConfigScreen extends Screen {
         int resetW = 112;
         int presetBtnW = totalPresetW - resetW - 6;
 
-        Button presetCycleBtn = Button.builder(
+        this.presetCycleButton = Button.builder(
             Component.literal("Preset: " + formatPresetLabel(workingConfig.general.preset, effective)),
             btn -> {
                 PerformancePreset next = workingConfig.general.preset == PerformancePreset.CUSTOM
@@ -90,7 +91,7 @@ public final class LudicrousConfigScreen extends Screen {
                     + "\n\nClick to cycle presets: Auto, Intel Mac, Balanced, Hypixel, Desktop, Minimal."
             )))
             .build();
-        this.addRenderableWidget(presetCycleBtn);
+        this.addRenderableWidget(this.presetCycleButton);
 
         Button resetPresetBtn = Button.builder(
             Component.translatable("screen.ludicrous.apply_preset"),
@@ -109,12 +110,12 @@ public final class LudicrousConfigScreen extends Screen {
             .build();
         this.addRenderableWidget(resetPresetBtn);
 
-        // --- Row 2: Category Tabs ---
+        // --- Row 2: Category Tabs (compact labels so narrow 320px GUI scales never overflow, Audit M8) ---
         int tabY = 56;
         Tab[] tabs = Tab.values();
-        int gap = 4;
-        int tabBarW = Math.min(540, this.width - 20);
-        int tabW = Math.max(54, (tabBarW - gap * (tabs.length - 1)) / tabs.length);
+        int gap = 3;
+        int tabBarW = Math.min(520, this.width - 16);
+        int tabW = Math.max(48, (tabBarW - gap * (tabs.length - 1)) / tabs.length);
         int actualTabsW = tabW * tabs.length + gap * (tabs.length - 1);
         int tabStartX = (this.width - actualTabsW) / 2;
 
@@ -156,7 +157,7 @@ public final class LudicrousConfigScreen extends Screen {
 
         boolean showCopied = System.currentTimeMillis() < copiedFeedbackUntilMs;
         this.copyDiagnosticsButton = Button.builder(
-            Component.literal(showCopied ? "Copied Diagnostics!" : "Copy Diagnostics"),
+            showCopied ? Component.literal("Copied Diagnostics!") : Component.translatable("screen.ludicrous.copy_diagnostics"),
             btn -> {
                 if (this.minecraft != null) {
                     this.minecraft.keyboardHandler.setClipboard(LudicrousBootstrap.buildDiagnosticsReport());
@@ -187,8 +188,9 @@ public final class LudicrousConfigScreen extends Screen {
                 boolean needsChunkReload = previous.general.masterEnabled != this.workingConfig.general.masterEnabled
                     || previous.culling.leafCullingMode != this.workingConfig.culling.leafCullingMode;
                 LudicrousBootstrap.saveUpdatedConfig(this.workingConfig);
+                // Always clear client caches on save so culling/text/range edits take effect immediately (Audit M7)
+                LudicrousClient.clearAllClientCaches();
                 if (needsChunkReload) {
-                    com.ludicrous.client.culling.AsyncOcclusionManager.clearCaches();
                     LudicrousClient.reloadWorldChunksIfLoaded();
                 }
                 onClose();
@@ -196,7 +198,7 @@ public final class LudicrousConfigScreen extends Screen {
         )
             .bounds(footerLeft + diagW + btnGap + cancelW + btnGap, footerY, saveW, 20)
             .tooltip(Tooltip.create(Component.literal(
-                "Saves settings to config/ludicrous.json. Visual & culling toggles apply immediately (auto-reloads chunks if leaf culling changed)."
+                "Saves settings to config/ludicrous.json. Visual, HUD, culling & engine toggles apply immediately (auto-reloads chunks if leaf culling changed)."
             )))
             .build();
         this.addRenderableWidget(saveBtn);
@@ -300,40 +302,44 @@ public final class LudicrousConfigScreen extends Screen {
         }
 
         listWidget.addInfoCard(
-            "Live Tick & Memory Telemetry (" + metrics.throttleState().label() + ")",
+            "Live Tick, Biome & Memory Telemetry (" + metrics.throttleState().label() + ")",
             "LM-Skip: " + metrics.skippedLightmapUpdates()
                 + " (" + String.format("%.0f%%", metrics.lightmapSkipPercent()) + ")  •  "
-                + "Dbg-Skip: " + metrics.skippedIdleDebugDispatches()
-                + "  •  BlockState Dedup: " + metrics.deduplicatedBlockStateObjects()
-                + "  •  Workers: "
-                + (metrics.governedWorkerThreads() > 0 ? metrics.governedWorkerThreads() : effectiveWorkerThreadsPreview()),
-            "M1-M2 LIVE",
+                + "Biome-Skip: " + metrics.biomeSamplesSkipped()
+                + "  •  Light-Fast: " + metrics.lightEngineFastPaths()
+                + "  •  Dedup: " + metrics.deduplicatedBlockStateObjects(),
+            "M1-M6 LIVE",
             0xFF55FF88
         );
 
         listWidget.addInfoCard(
-            "Live Culling, Batching & Hypixel Telemetry",
+            "Live Culling, HUD, Scoreboard & Hypixel Telemetry",
             "Culled E:" + metrics.culledEntities()
-                + " BE:" + metrics.culledBlockEntities()
+                + " BE:" + metrics.totalCulledBlockEntities()
                 + " P:" + metrics.culledParticles()
-                + "  •  Text/Holo:" + (metrics.batchedTextDraws() + metrics.cachedHologramDraws())
-                + "  •  Static BE:" + metrics.staticBlockEntityFastPaths(),
-            "M3-M4 LIVE",
+                + "  •  Txt/HUD:" + metrics.totalCachedTextDraws()
+                + "  •  SB:" + metrics.scoreboardCacheHits()
+                + "  •  Stand:" + metrics.armorStandFastPaths(),
+            "M3-M6 LIVE",
             0xFF55FF88
         );
 
+        int previewIoBase = workingConfig.server.serverIoThreads > 0
+            ? workingConfig.server.serverIoThreads
+            : hw.recommendedServerIoThreads();
+        int previewIoMax = com.ludicrous.server.io.BoundedIoExecutorFactory.computeMaxIoThreads(previewIoBase);
         listWidget.addInfoCard(
             "Singleplayer & Server Engine Telemetry",
             "Idle Hopper Skips: " + metrics.skippedIdleHopperTicks()
-                + "  •  Random-Tick Bitmask Skips: " + metrics.skippedEmptyRandomTickSections()
-                + "  •  I/O Pool: " + LudicrousBootstrap.effectiveServerIoThreads() + "x2 max",
-            "M5 LIVE",
+                + "  •  Random-Tick Skips: " + metrics.skippedEmptyRandomTickSections()
+                + "  •  Disk I/O Pool: max " + previewIoMax + " threads",
+            "M5-M6 LIVE",
             0xFF55FF88
         );
 
         listWidget.addInfoCard(
             "Optimization Modules (" + OptimizationModule.values().length + " total)",
-            activeCount + " active now  •  " + yieldedCount + " auto-yielded  •  " + disabledCount + " off",
+            activeCount + " active  •  " + upcomingCount + " upcoming  •  " + yieldedCount + " auto-yielded  •  " + disabledCount + " off",
             activeCount > 0 ? activeCount + " ACTIVE" : "PAUSED",
             activeCount > 0 ? 0xFF55FF88 : 0xFFFF6666
         );
@@ -521,6 +527,12 @@ public final class LudicrousConfigScreen extends Screen {
         );
 
         addModuleToggleRow(
+            OptimizationModule.ENVIRONMENT_BIOME_CACHE,
+            () -> workingConfig.tick.environmentBiomeCache,
+            val -> workingConfig.tick.environmentBiomeCache = val
+        );
+
+        addModuleToggleRow(
             OptimizationModule.WORKER_THREAD_GOVERNOR,
             () -> workingConfig.tick.workerThreadGovernor,
             val -> workingConfig.tick.workerThreadGovernor = val
@@ -541,7 +553,7 @@ public final class LudicrousConfigScreen extends Screen {
 
     private void populateMemoryTab() {
         listWidget.addSectionHeader(
-            "Common Memory, GC & Vanilla-Parity Math (Milestone 2)",
+            "Common Memory, Lighting, Worldgen Noise & Math",
             "Active across Client, Singleplayer, and Dedicated Servers — 100% identical vanilla behavior"
         );
 
@@ -568,11 +580,23 @@ public final class LudicrousConfigScreen extends Screen {
             () -> workingConfig.memory.compactTrigLookup,
             val -> workingConfig.memory.compactTrigLookup = val
         );
+
+        addModuleToggleRow(
+            OptimizationModule.FAST_LIGHT_ENGINE,
+            () -> workingConfig.memory.fastLightEngine,
+            val -> workingConfig.memory.fastLightEngine = val
+        );
+
+        addModuleToggleRow(
+            OptimizationModule.FAST_WORLDGEN_NOISE,
+            () -> workingConfig.memory.fastWorldgenNoise,
+            val -> workingConfig.memory.fastWorldgenNoise = val
+        );
     }
 
     private void populateCullingTab() {
         listWidget.addSectionHeader(
-            "Async Occlusion & Hidden-Face Culling (Milestone 3)",
+            "Async Occlusion, Frustum & Hidden-Face Culling",
             "Purely visual client-side culling — zero gameplay, packet, or Watchdog impact"
         );
 
@@ -615,6 +639,12 @@ public final class LudicrousConfigScreen extends Screen {
             () -> workingConfig.culling.exemptGlowingEntities,
             val -> workingConfig.culling.exemptGlowingEntities = val,
             true
+        );
+
+        addModuleToggleRow(
+            OptimizationModule.BLOCK_ENTITY_FRUSTUM_CULLING,
+            () -> workingConfig.culling.frustumCullBlockEntities,
+            val -> workingConfig.culling.frustumCullBlockEntities = val
         );
 
         addModuleToggleRow(
@@ -669,7 +699,7 @@ public final class LudicrousConfigScreen extends Screen {
         );
 
         listWidget.addSectionHeader(
-            "Hypixel Skyblock & Crowded Hub Fast Paths (Milestone 3)",
+            "Hypixel Skyblock & Crowded Hub Fast Paths",
             "Purpose-built for hubs, dungeons, and islands with hundreds of armor stands & holograms"
         );
 
@@ -712,14 +742,26 @@ public final class LudicrousConfigScreen extends Screen {
     private void populateRenderAndServerTab() {
         HardwareProfile hw = LudicrousBootstrap.hardwareProfile();
         listWidget.addSectionHeader(
-            "Blaze3D Batching, Block Entities & Iris Shaders (Milestone 4)",
-            "API-agnostic Blaze3D draw-call reduction & shader shadow-pass optimizations"
+            "HUD, Scoreboard, Font, Shadows & Block Entities",
+            "API-agnostic Blaze3D text/HUD caching, shadow fast paths & upcoming Iris hooks"
+        );
+
+        addModuleToggleRow(
+            OptimizationModule.GUI_TEXT_AND_FONT_CACHE,
+            () -> workingConfig.render.guiTextAndFontCache,
+            val -> workingConfig.render.guiTextAndFontCache = val
         );
 
         addModuleToggleRow(
             OptimizationModule.IMMEDIATE_MODE_BATCHING,
             () -> workingConfig.render.immediateModeBatching,
             val -> workingConfig.render.immediateModeBatching = val
+        );
+
+        addModuleToggleRow(
+            OptimizationModule.ENTITY_SHADOW_AND_LIGHT_FAST_PATH,
+            () -> workingConfig.render.entityShadowFastPath,
+            val -> workingConfig.render.entityShadowFastPath = val
         );
 
         addModuleToggleRow(
@@ -741,8 +783,8 @@ public final class LudicrousConfigScreen extends Screen {
         );
 
         listWidget.addSectionHeader(
-            "Singleplayer & Dedicated Server Engine (Milestone 5)",
-            "Accelerates Singleplayer integrated servers & Dedicated Servers; completely dormant on Hypixel/MP"
+            "Singleplayer, Dedicated Server & Networking Engine",
+            "Accelerates Singleplayer integrated servers, Dedicated Servers & VarInt serialization"
         );
 
         addModuleToggleRow(
@@ -767,6 +809,12 @@ public final class LudicrousConfigScreen extends Screen {
             OptimizationModule.CHUNK_SLICE_COLLISION_BROADPHASE,
             () -> workingConfig.server.chunkSliceCollisionBroadPhase,
             val -> workingConfig.server.chunkSliceCollisionBroadPhase = val
+        );
+
+        addModuleToggleRow(
+            OptimizationModule.FAST_NETWORK_VARINT,
+            () -> workingConfig.server.fastNetworkVarInt,
+            val -> workingConfig.server.fastNetworkVarInt = val
         );
 
         addModuleToggleRow(
@@ -802,7 +850,8 @@ public final class LudicrousConfigScreen extends Screen {
 
         String tooltipBody = module.whatItDoes()
             + "\n\nImpact: " + module.impactSummary()
-            + "\nScope: " + module.side().label() + "  •  Target: Milestone " + module.milestone()
+            + "\nScope: " + module.side().label()
+            + (module.requiresRestart() ? "  •  Applies on Restart" : "  •  Applies Live")
             + "\nGuarantee: 100% Vanilla Parity & Hypixel Watchdog Safe"
             + (yielded ? "\n\nNote: " + LudicrousBootstrap.compatReport().yieldReason(module) : "");
 
@@ -869,7 +918,13 @@ public final class LudicrousConfigScreen extends Screen {
             formatter,
             value -> {
                 setter.accept(value);
-                workingConfig.syncPresetAfterManualEdit(LudicrousBootstrap.hardwareProfile().recommendedPreset());
+                HardwareProfile hw = LudicrousBootstrap.hardwareProfile();
+                workingConfig.syncPresetAfterManualEdit(hw.recommendedPreset());
+                // Keep top Preset button label synchronized live on slider edits (Audit M8)
+                if (this.presetCycleButton != null) {
+                    PerformancePreset eff = workingConfig.effectivePreset(hw.recommendedPreset());
+                    this.presetCycleButton.setMessage(Component.literal("Preset: " + formatPresetLabel(workingConfig.general.preset, eff)));
+                }
             }
         );
         slider.setTooltip(Tooltip.create(Component.literal(tooltipText)));
@@ -890,7 +945,10 @@ public final class LudicrousConfigScreen extends Screen {
 
     private static String formatModuleBadge(OptimizationModule module, ModuleRuntimeState state) {
         if (state == ModuleRuntimeState.CONFIGURED_UPCOMING) {
-            return "M" + module.milestone() + " READY";
+            return "SOON";
+        }
+        if (state == ModuleRuntimeState.ACTIVE && module.requiresRestart()) {
+            return "STARTUP";
         }
         return state.badge();
     }

@@ -58,4 +58,28 @@ class BlockStateDeduplicatorTest {
         );
         assertEquals(1, BlockStateDeduplicator.uniqueOcclusionArrayCount());
     }
+
+    @Test
+    void deduplicatesStructurallyEqualVoxelShapesAcrossCachesAndArrays() {
+        BlockStateDeduplicator.clearForTests();
+
+        VoxelShape slabA = Shapes.box(0.0, 0.0, 0.0, 1.0, 0.5, 1.0);
+        VoxelShape slabB = Shapes.box(0.0, 0.0, 0.0, 1.0, 0.5, 1.0);
+        VoxelShape topSlab = Shapes.box(0.0, 0.5, 0.0, 1.0, 1.0, 1.0);
+        assertNotSame(slabA, slabB, "Vanilla Shapes.box creates distinct instances");
+
+        DummyCache c1 = new DummyCache(slabA, false, false, new boolean[] { true, false, false, false, false, false });
+        DummyCache c2 = new DummyCache(slabB, false, false, new boolean[] { true, false, false, false, false, false });
+        DummyCache c3 = new DummyCache(topSlab, false, false, new boolean[] { false, true, false, false, false, false });
+
+        assertSame(BlockStateDeduplicator.deduplicateCache(c1), BlockStateDeduplicator.deduplicateCache(c2));
+        assertNotSame(BlockStateDeduplicator.deduplicateCache(c1), BlockStateDeduplicator.deduplicateCache(c3));
+
+        VoxelShape[] arr1 = new VoxelShape[] { slabA, Shapes.empty() };
+        VoxelShape[] arr2 = new VoxelShape[] { slabB, Shapes.empty() };
+        VoxelShape[] canonical1 = BlockStateDeduplicator.deduplicateOcclusionArray(arr1);
+        VoxelShape[] canonical2 = BlockStateDeduplicator.deduplicateOcclusionArray(arr2);
+        assertSame(canonical1, canonical2);
+        assertSame(canonical1[0], BlockStateDeduplicator.canonicalizeShape(slabB));
+    }
 }

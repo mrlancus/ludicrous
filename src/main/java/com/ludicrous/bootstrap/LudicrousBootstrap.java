@@ -10,11 +10,16 @@ import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 /**
  * Central bootstrap coordinator shared between {@link LudicrousMixinPlugin}, entrypoints,
  * and the in-game settings screen. Safe on both client and dedicated server.
+ *
+ * <p>All hot-path getters ({@link #config()}, {@link #isMasterEnabled()}, {@link #hardwareProfile()},
+ * {@link #compatReport()}) use lock-free {@code volatile} reads with zero monitor acquisition once
+ * bootstrap completes.
  */
 public final class LudicrousBootstrap {
     private static volatile boolean initialized;
@@ -23,40 +28,62 @@ public final class LudicrousBootstrap {
     private static volatile LudicrousConfig config;
     private static volatile Path configPath;
     private static volatile boolean masterEnabled = true;
+    private static volatile boolean createOrFlywheelLoaded;
+    private static final AtomicInteger FONT_RELOAD_EPOCH = new AtomicInteger(0);
     private static final LudicrousRuntimeMetrics METRICS = new LudicrousRuntimeMetrics();
+    private static final Object INIT_LOCK = new Object();
 
     private LudicrousBootstrap() {
     }
 
-    public static synchronized void ensureInitialized() {
+    /**
+     * Lock-free fast path once initialized; only acquires {@link #INIT_LOCK} on cold startup.
+     */
+    public static void ensureInitialized() {
         if (initialized) {
             return;
         }
-        FabricLoader loader = FabricLoader.getInstance();
-        boolean dedicatedServer = loader.getEnvironmentType() == EnvType.SERVER;
-        Set<String> loadedModIds = loader.getAllMods().stream()
-            .map(mod -> mod.getMetadata().getId())
-            .collect(Collectors.toUnmodifiableSet());
-        Path resolvedConfigPath = loader.getConfigDir().resolve(LudicrousConstants.CONFIG_FILE_NAME);
-        initializeWith(dedicatedServer, loadedModIds, resolvedConfigPath);
+        initializeSlow();
+    }
+
+    private static void initializeSlow() {
+        synchronized (INIT_LOCK) {
+            if (initialized) {
+                return;
+            }
+            FabricLoader loader = FabricLoader.getInstance();
+            boolean dedicatedServer = loader.getEnvironmentType() == EnvType.SERVER;
+            Set<String> loadedModIds = loader.getAllMods().stream()
+                .map(mod -> mod.getMetadata().getId())
+                .collect(Collectors.toUnmodifiableSet());
+            Path resolvedConfigPath = loader.getConfigDir().resolve(LudicrousConstants.CONFIG_FILE_NAME);
+            initializeWith(dedicatedServer, loadedModIds, resolvedConfigPath);
+        }
     }
 
     /**
      * Explicit initialization entrypoint used by both Fabric runtime and headless unit tests.
      */
-    public static synchronized void initializeWith(
+    public static void initializeWith(
         boolean dedicatedServer,
         Set<String> loadedModIds,
         Path targetConfigPath
     ) {
-        hardwareProfile = HardwareDetector.detectCurrent(dedicatedServer, loadedModIds);
-        compatReport = CompatMatrix.evaluate(loadedModIds);
-        configPath = targetConfigPath;
-        config = LudicrousConfig.load(targetConfigPath, hardwareProfile.recommendedPreset());
-        masterEnabled = config.general.masterEnabled;
-        initialized = true;
+        synchronized (INIT_LOCK) {
+            HardwareProfile profile = HardwareDetector.detectCurrent(dedicatedServer, loadedModIds);
+            CompatMatrix.CompatReport report = CompatMatrix.evaluate(loadedModIds);
+            LudicrousConfig loadedConfig = LudicrousConfig.load(targetConfigPath, profile.recommendedPreset());
 
-        logStartupBanner();
+            hardwareProfile = profile;
+            compatReport = report;
+            createOrFlywheelLoaded = report.isCreateOrFlywheelLoaded();
+            configPath = targetConfigPath;
+            config = loadedConfig;
+            masterEnabled = loadedConfig.general.masterEnabled;
+            initialized = true;
+
+            logStartupBanner();
+        }
     }
 
     public static boolean isInitialized() {
@@ -67,22 +94,50 @@ public final class LudicrousBootstrap {
         return masterEnabled;
     }
 
+    public static boolean isCreateOrFlywheelLoaded() {
+        return createOrFlywheelLoaded;
+    }
+
+    public static int fontReloadEpoch() {
+        return FONT_RELOAD_EPOCH.get();
+    }
+
+    public static int bumpFontReloadEpoch() {
+        return FONT_RELOAD_EPOCH.incrementAndGet();
+    }
+
     public static HardwareProfile hardwareProfile() {
+        HardwareProfile profile = hardwareProfile;
+        if (profile != null) {
+            return profile;
+        }
         ensureInitialized();
         return hardwareProfile;
     }
 
     public static CompatMatrix.CompatReport compatReport() {
+        CompatMatrix.CompatReport report = compatReport;
+        if (report != null) {
+            return report;
+        }
         ensureInitialized();
         return compatReport;
     }
 
     public static LudicrousConfig config() {
+        LudicrousConfig cfg = config;
+        if (cfg != null) {
+            return cfg;
+        }
         ensureInitialized();
         return config;
     }
 
     public static Path configPath() {
+        Path path = configPath;
+        if (path != null) {
+            return path;
+        }
         ensureInitialized();
         return configPath;
     }
@@ -92,46 +147,50 @@ public final class LudicrousBootstrap {
     }
 
     public static PerformancePreset effectivePreset() {
-        ensureInitialized();
-        return config.effectivePreset(hardwareProfile.recommendedPreset());
+        LudicrousConfig cfg = config();
+        return cfg.effectivePreset(hardwareProfile().recommendedPreset());
     }
 
     public static int effectiveWorkerThreads() {
-        ensureInitialized();
-        int explicit = config.tick.workerThreadCap;
-        return explicit > 0 ? explicit : hardwareProfile.recommendedWorkerThreads();
+        LudicrousConfig cfg = config();
+        int explicit = cfg.tick.workerThreadCap;
+        return explicit > 0 ? explicit : hardwareProfile().recommendedWorkerThreads();
     }
 
     public static int effectiveServerIoThreads() {
-        ensureInitialized();
-        int explicit = config.server.serverIoThreads;
-        return explicit > 0 ? explicit : hardwareProfile.recommendedServerIoThreads();
+        LudicrousConfig cfg = config();
+        int explicit = cfg.server.serverIoThreads;
+        return explicit > 0 ? explicit : hardwareProfile().recommendedServerIoThreads();
     }
 
-    public static synchronized void saveUpdatedConfig(LudicrousConfig updated) {
-        ensureInitialized();
-        updated.sanitize();
-        config = updated;
-        masterEnabled = config.general.masterEnabled;
-        config.save(configPath);
-        LudicrousConstants.LOGGER.info(
-            "Saved Ludicrous config (master={} | preset={} -> effective={})",
-            masterEnabled ? "ON" : "OFF",
-            config.general.preset,
-            effectivePreset()
-        );
+    public static void saveUpdatedConfig(LudicrousConfig updated) {
+        synchronized (INIT_LOCK) {
+            ensureInitialized();
+            updated.sanitize();
+            config = updated;
+            masterEnabled = updated.general.masterEnabled;
+            updated.save(configPath);
+            LudicrousConstants.LOGGER.info(
+                "Saved Ludicrous config (master={} | preset={} -> effective={})",
+                masterEnabled ? "ON" : "OFF",
+                updated.general.preset,
+                effectivePreset()
+            );
+        }
     }
 
     public static ModuleRuntimeState evaluateModuleState(OptimizationModule module) {
-        ensureInitialized();
-        boolean dedicatedServer = hardwareProfile.isDedicatedServer();
-        if (dedicatedServer && module.side() == OptimizationSide.CLIENT) {
+        HardwareProfile profile = hardwareProfile();
+        CompatMatrix.CompatReport report = compatReport();
+        LudicrousConfig cfg = config();
+
+        if (profile.isDedicatedServer() && module.side() == OptimizationSide.CLIENT) {
             return ModuleRuntimeState.INACTIVE_WRONG_SIDE;
         }
-        if (config.general.autoCompatYielding && compatReport.isYielded(module)) {
+        if (cfg.general.autoCompatYielding && report.isYielded(module)) {
             return ModuleRuntimeState.YIELDED_TO_MOD;
         }
-        if (!config.isModuleEnabled(module)) {
+        if (!cfg.isModuleEnabled(module)) {
             return ModuleRuntimeState.DISABLED_BY_USER;
         }
         return module.isImplemented()
@@ -162,35 +221,38 @@ public final class LudicrousBootstrap {
      * or copying to clipboard from the in-game settings screen.
      */
     public static String buildDiagnosticsReport() {
-        ensureInitialized();
+        HardwareProfile profile = hardwareProfile();
+        CompatMatrix.CompatReport report = compatReport();
+        LudicrousConfig cfg = config();
         Map<ModuleRuntimeState, Integer> counts = countModulesByState();
         StringBuilder sb = new StringBuilder();
         sb.append("=== Ludicrous Diagnostics ===\n");
-        sb.append("Hardware: ").append(hardwareProfile.summaryLine()).append('\n');
-        sb.append("Graphics: ").append(hardwareProfile.graphicsBackend())
-            .append(" (").append(hardwareProfile.gpuName()).append(")\n");
-        sb.append("Preset: ").append(config.general.preset.displayName())
+        sb.append("Hardware: ").append(profile.summaryLine()).append('\n');
+        sb.append("Graphics: ").append(profile.graphicsBackend())
+            .append(" (").append(profile.gpuName()).append(")\n");
+        sb.append("Preset: ").append(cfg.general.preset.displayName())
             .append(" -> Effective: ").append(effectivePreset().displayName()).append('\n');
-        sb.append("Master Switch: ").append(config.general.masterEnabled ? "ON" : "OFF")
-            .append(" | Auto-Compat Yielding: ").append(config.general.autoCompatYielding ? "ON" : "OFF").append('\n');
+        sb.append("Master Switch: ").append(cfg.general.masterEnabled ? "ON" : "PAUSED (OFF)")
+            .append(" | Auto-Compat Yielding: ").append(cfg.general.autoCompatYielding ? "ON" : "OFF").append('\n');
         sb.append("Worker Threads: ").append(effectiveWorkerThreads())
             .append(" | Server I/O Threads: ").append(effectiveServerIoThreads()).append('\n');
-        sb.append("Companions: ").append(compatReport.companionsSummary()).append('\n');
+        sb.append("Companions: ").append(report.companionsSummary()).append('\n');
         sb.append("Modules: ")
             .append(counts.get(ModuleRuntimeState.ACTIVE)).append(" active, ")
-            .append(counts.get(ModuleRuntimeState.CONFIGURED_UPCOMING)).append(" configured (upcoming milestones), ")
+            .append(counts.get(ModuleRuntimeState.CONFIGURED_UPCOMING)).append(" upcoming, ")
             .append(counts.get(ModuleRuntimeState.YIELDED_TO_MOD)).append(" auto-yielded, ")
-            .append(counts.get(ModuleRuntimeState.DISABLED_BY_USER)).append(" disabled\n");
+            .append(counts.get(ModuleRuntimeState.DISABLED_BY_USER))
+            .append(cfg.general.masterEnabled ? " disabled\n" : " paused/disabled\n");
 
-        if (!compatReport.yieldedModules().isEmpty()) {
+        if (!report.yieldedModules().isEmpty()) {
             sb.append("Auto-Yielded Modules:\n");
-            for (var entry : compatReport.yieldedModules().entrySet()) {
+            for (var entry : report.yieldedModules().entrySet()) {
                 sb.append("  - ").append(entry.getKey().displayName())
                     .append(" -> ").append(String.join(", ", entry.getValue())).append('\n');
             }
         }
         sb.append("Live Counters: ").append(METRICS.snapshot().f3CompactSummary()).append('\n');
-        sb.append("Config Path: ").append(configPath).append('\n');
+        sb.append("Config Path: ").append(configPath()).append('\n');
         return sb.toString();
     }
 

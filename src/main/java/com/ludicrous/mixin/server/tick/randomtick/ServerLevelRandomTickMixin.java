@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
  * Skips {@code PalettedContainer} bit-unpacking inside {@link ServerLevel#tickChunk} whenever the
- * section's O(1) {@link RandomTickSectionView} bitmask proves the sampled coordinate does not
- * randomly tick. Preserves exact vanilla RNG calls and tick probabilities.
+ * section's lazily-built O(1) {@link RandomTickSectionView} bitmask proves the sampled coordinate
+ * does not randomly tick. Preserves exact vanilla RNG calls and tick probabilities (Audit M3, H8).
  * Auto-yields if Lithium is installed.
  */
 @Mixin(ServerLevel.class)
@@ -32,8 +32,9 @@ public final class ServerLevelRandomTickMixin {
         int localZ
     ) {
         if (LudicrousBootstrap.isMasterEnabled()
+            && LudicrousBootstrap.config().server.randomTickSectionBitmasks
             && section instanceof RandomTickSectionView view
-            && view.ludicrous$isRandomTickBitmaskReady()) {
+            && view.ludicrous$ensureRandomTickBitmaskReady()) {
             if (!view.ludicrous$mayRandomTickAt(localX, localY, localZ)) {
                 LudicrousBootstrap.metrics().recordSkippedEmptyRandomTickSection();
                 return Blocks.AIR.defaultBlockState();

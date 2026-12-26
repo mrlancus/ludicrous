@@ -1,6 +1,7 @@
 package com.ludicrous.mixin.server.tick.collision;
 
 import com.google.common.collect.ImmutableList;
+import com.ludicrous.bootstrap.LudicrousBootstrap;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.level.EntityGetter;
@@ -19,7 +20,7 @@ import java.util.function.Predicate;
 /**
  * Low-allocation entity collision broad-phase for {@link EntityGetter#getEntityCollisions},
  * avoiding composed predicate allocations and {@code ImmutableList.Builder} overhead for 0- and
- * 1-entity collision results while preserving 100% vanilla collision results.
+ * 1-entity collision results while preserving 100% vanilla collision results (Audit H8).
  * Auto-yields if Lithium is installed.
  */
 @Mixin(EntityGetter.class)
@@ -33,7 +34,7 @@ public interface EntityCollisionBroadPhaseMixin {
         AABB box,
         CallbackInfoReturnable<List<VoxelShape>> cir
     ) {
-        if (!com.ludicrous.bootstrap.LudicrousBootstrap.isMasterEnabled()) {
+        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().server.chunkSliceCollisionBroadPhase) {
             return;
         }
         if (box.getSize() < 1.0E-7) {

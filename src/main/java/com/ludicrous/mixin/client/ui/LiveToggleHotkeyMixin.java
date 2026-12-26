@@ -17,16 +17,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * Zero-dependency in-game A/B benchmark hotkey (default: F9) that toggles the Ludicrous Master
  * Switch live without restarting and refreshes terrain meshes automatically.
+ * Masks out Caps Lock / Num Lock modifier bits so F9 works reliably on all keyboards (Audit H9).
  */
 @Mixin(KeyboardHandler.class)
 public final class LiveToggleHotkeyMixin {
+    /** Shift (0x01) | Ctrl (0x02) | Alt (0x04) | Super (0x08) — ignores Caps Lock (0x10) and Num Lock (0x20). */
+    private static final int LUDICROUS_ACTIVE_MODIFIER_MASK = 0x0F;
+
     @Shadow
     @Final
     private Minecraft minecraft;
 
     @Inject(method = "keyPress", at = @At("HEAD"))
     private void ludicrous$handleLiveToggleKey(long window, int action, KeyEvent event, CallbackInfo ci) {
-        if (action != InputConstants.PRESS || event == null || event.modifiers() != 0) {
+        if (action != InputConstants.PRESS || event == null || (event.modifiers() & LUDICROUS_ACTIVE_MODIFIER_MASK) != 0) {
             return;
         }
         if (this.minecraft == null || this.minecraft.level == null

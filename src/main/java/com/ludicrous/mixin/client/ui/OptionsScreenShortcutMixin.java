@@ -13,8 +13,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Adds a compact, unobtrusive "Ludicrous" settings button to the vanilla Options screen ONLY when
- * Mod Menu is not installed—ensuring zero-friction config access with zero required library mods.
+ * Adds a compact, unobtrusive localized "Ludicrous..." settings button to the vanilla Options
+ * screen ONLY when Mod Menu is not installed—ensuring zero-friction config access with zero
+ * required library mods (Audit L8).
  */
 @Mixin(OptionsScreen.class)
 public abstract class OptionsScreenShortcutMixin extends Screen {
@@ -28,17 +29,15 @@ public abstract class OptionsScreenShortcutMixin extends Screen {
             return;
         }
         Button btn = Button.builder(
-            Component.literal("Ludicrous..."),
+            Component.translatable("screen.ludicrous.options_button"),
             b -> {
                 if (this.minecraft != null) {
                     this.minecraft.gui.setScreen(new LudicrousConfigScreen(this));
                 }
             }
         )
-            .bounds(this.width - 88, 6, 82, 20)
-            .tooltip(Tooltip.create(Component.literal(
-                "Open Ludicrous Performance Settings, Presets & Live Telemetry."
-            )))
+            .bounds(Math.max(6, this.width - 88), 6, 82, 20)
+            .tooltip(Tooltip.create(Component.translatable("screen.ludicrous.options_tooltip")))
             .build();
         this.addRenderableWidget(btn);
     }

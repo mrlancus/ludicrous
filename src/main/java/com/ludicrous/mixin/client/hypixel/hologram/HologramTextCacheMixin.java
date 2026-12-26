@@ -27,22 +27,13 @@ public final class HologramTextCacheMixin {
         if (font == null || submit == null || submit.text() == null) {
             return;
         }
-        Font.PreparedText prepared = LUDICROUS_CACHE.getOrPrepare(
+        Font.PreparedText prepared = LUDICROUS_CACHE.getOrPrepareDirect(
             font,
             submit.text(),
             submit.x(),
             submit.y(),
             submit.color(),
-            submit.backgroundColor(),
-            () -> font.prepareText(
-                submit.text().getVisualOrderText(),
-                submit.x(),
-                submit.y(),
-                submit.color(),
-                false,
-                false,
-                submit.backgroundColor()
-            )
+            submit.backgroundColor()
         );
         if (prepared != null) {
             cir.setReturnValue(prepared);

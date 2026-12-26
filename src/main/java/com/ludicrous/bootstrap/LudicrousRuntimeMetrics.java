@@ -30,11 +30,17 @@ public final class LudicrousRuntimeMetrics {
     private final LongAdder performedLightmapUpdates = new LongAdder();
     private final LongAdder skippedIdleDebugDispatches = new LongAdder();
     private final LongAdder cachedHologramDraws = new LongAdder();
+    private final LongAdder armorStandFastPaths = new LongAdder();
     private final LongAdder skippedIdleHopperTicks = new LongAdder();
     private final LongAdder skippedEmptyRandomTickSections = new LongAdder();
     private final LongAdder deduplicatedBlockStateObjects = new LongAdder();
     private final LongAdder batchedTextDraws = new LongAdder();
+    private final LongAdder guiTextCacheHits = new LongAdder();
+    private final LongAdder scoreboardCacheHits = new LongAdder();
+    private final LongAdder frustumCulledBlockEntities = new LongAdder();
     private final LongAdder staticBlockEntityFastPaths = new LongAdder();
+    private final LongAdder lightEngineFastPaths = new LongAdder();
+    private final LongAdder biomeSamplesSkipped = new LongAdder();
 
     private volatile ThrottleState throttleState = ThrottleState.NORMAL;
     private volatile int activeFpsCap = 0;
@@ -48,11 +54,17 @@ public final class LudicrousRuntimeMetrics {
         long performedLightmapUpdates,
         long skippedIdleDebugDispatches,
         long cachedHologramDraws,
+        long armorStandFastPaths,
         long skippedIdleHopperTicks,
         long skippedEmptyRandomTickSections,
         long deduplicatedBlockStateObjects,
         long batchedTextDraws,
+        long guiTextCacheHits,
+        long scoreboardCacheHits,
+        long frustumCulledBlockEntities,
         long staticBlockEntityFastPaths,
+        long lightEngineFastPaths,
+        long biomeSamplesSkipped,
         ThrottleState throttleState,
         int activeFpsCap,
         int governedWorkerThreads
@@ -65,15 +77,23 @@ public final class LudicrousRuntimeMetrics {
             return (skippedLightmapUpdates * 100.0) / total;
         }
 
+        public long totalCulledBlockEntities() {
+            return culledBlockEntities + frustumCulledBlockEntities;
+        }
+
+        public long totalCachedTextDraws() {
+            return batchedTextDraws + cachedHologramDraws + guiTextCacheHits;
+        }
+
         public String f3CompactSummary() {
-            return "LM-Skip:%d (%.0f%%) | Dedup:%d | Culled E:%d BE:%d P:%d | Txt:%d".formatted(
-                skippedLightmapUpdates,
+            return "LM:%.0f%% | Cull E:%d BE:%d P:%d | Txt:%d SB:%d | Light:%d".formatted(
                 lightmapSkipPercent(),
-                deduplicatedBlockStateObjects,
                 culledEntities,
-                culledBlockEntities,
+                totalCulledBlockEntities(),
                 culledParticles,
-                batchedTextDraws + cachedHologramDraws
+                totalCachedTextDraws(),
+                scoreboardCacheHits,
+                lightEngineFastPaths
             );
         }
     }
@@ -84,6 +104,10 @@ public final class LudicrousRuntimeMetrics {
 
     public void recordCulledBlockEntity() {
         culledBlockEntities.increment();
+    }
+
+    public void recordFrustumCulledBlockEntity() {
+        frustumCulledBlockEntities.increment();
     }
 
     public void recordCulledParticle() {
@@ -106,6 +130,10 @@ public final class LudicrousRuntimeMetrics {
         cachedHologramDraws.increment();
     }
 
+    public void recordArmorStandFastPath() {
+        armorStandFastPaths.increment();
+    }
+
     public void recordSkippedIdleHopperTick() {
         skippedIdleHopperTicks.increment();
     }
@@ -122,13 +150,34 @@ public final class LudicrousRuntimeMetrics {
         batchedTextDraws.increment();
     }
 
+    public void recordGuiTextCacheHit() {
+        guiTextCacheHits.increment();
+    }
+
+    public void recordScoreboardCacheHit() {
+        scoreboardCacheHits.increment();
+    }
+
     public void recordStaticBlockEntityFastPath() {
         staticBlockEntityFastPaths.increment();
     }
 
+    public void recordLightEngineFastPath() {
+        lightEngineFastPaths.increment();
+    }
+
+    public void recordBiomeSampleSkipped() {
+        biomeSamplesSkipped.increment();
+    }
+
     public void updateThrottleState(ThrottleState state, int fpsCap) {
-        this.throttleState = state == null ? ThrottleState.NORMAL : state;
-        this.activeFpsCap = fpsCap;
+        ThrottleState safe = state == null ? ThrottleState.NORMAL : state;
+        if (this.throttleState != safe) {
+            this.throttleState = safe;
+        }
+        if (this.activeFpsCap != fpsCap) {
+            this.activeFpsCap = fpsCap;
+        }
     }
 
     public void recordGovernedWorkerThreads(int threads) {
@@ -144,11 +193,17 @@ public final class LudicrousRuntimeMetrics {
             performedLightmapUpdates.sum(),
             skippedIdleDebugDispatches.sum(),
             cachedHologramDraws.sum(),
+            armorStandFastPaths.sum(),
             skippedIdleHopperTicks.sum(),
             skippedEmptyRandomTickSections.sum(),
             deduplicatedBlockStateObjects.sum(),
             batchedTextDraws.sum(),
+            guiTextCacheHits.sum(),
+            scoreboardCacheHits.sum(),
+            frustumCulledBlockEntities.sum(),
             staticBlockEntityFastPaths.sum(),
+            lightEngineFastPaths.sum(),
+            biomeSamplesSkipped.sum(),
             throttleState,
             activeFpsCap,
             governedWorkerThreads
@@ -163,11 +218,17 @@ public final class LudicrousRuntimeMetrics {
         performedLightmapUpdates.reset();
         skippedIdleDebugDispatches.reset();
         cachedHologramDraws.reset();
+        armorStandFastPaths.reset();
         skippedIdleHopperTicks.reset();
         skippedEmptyRandomTickSections.reset();
         deduplicatedBlockStateObjects.reset();
         batchedTextDraws.reset();
+        guiTextCacheHits.reset();
+        scoreboardCacheHits.reset();
+        frustumCulledBlockEntities.reset();
         staticBlockEntityFastPaths.reset();
+        lightEngineFastPaths.reset();
+        biomeSamplesSkipped.reset();
         throttleState = ThrottleState.NORMAL;
         activeFpsCap = 0;
         governedWorkerThreads = 0;

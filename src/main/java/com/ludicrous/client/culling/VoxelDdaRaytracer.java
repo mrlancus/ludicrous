@@ -22,6 +22,22 @@ public final class VoxelDdaRaytracer {
     }
 
     /**
+     * Exact squared distance from point {@code (px, py, pz)} to the closest point on an AABB
+     * (0 if the point is inside the box). Ensures large mobs (Ghasts, Ravagers, Giants) are
+     * never falsely culled when their feet are outside {@code closeSafetyRadius} (Audit M2).
+     */
+    public static double distanceSqToBox(
+        double px, double py, double pz,
+        double minX, double minY, double minZ,
+        double maxX, double maxY, double maxZ
+    ) {
+        double dx = px < minX ? minX - px : (px > maxX ? px - maxX : 0.0);
+        double dy = py < minY ? minY - py : (py > maxY ? py - maxY : 0.0);
+        double dz = pz < minZ ? minZ - pz : (pz > maxZ ? pz - maxZ : 0.0);
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    /**
      * Tests whether a single target point is strictly occluded behind at least one opaque full block.
      */
     public static boolean isPointOccluded(
@@ -113,6 +129,15 @@ public final class VoxelDdaRaytracer {
         double maxTraceDistance,
         BlockOpacitySampler sampler
     ) {
+        double safeR = Math.max(0.0, closeSafetyRadius);
+        double closestDistSq = distanceSqToBox(camX, camY, camZ, minX, minY, minZ, maxX, maxY, maxZ);
+        if (closestDistSq <= safeR * safeR) {
+            return false;
+        }
+        if (closestDistSq > maxTraceDistance * maxTraceDistance) {
+            return false;
+        }
+
         double centerX = (minX + maxX) * 0.5;
         double centerY = (minY + maxY) * 0.5;
         double centerZ = (minZ + maxZ) * 0.5;
@@ -120,31 +145,16 @@ public final class VoxelDdaRaytracer {
         double dx = centerX - camX;
         double dy = centerY - camY;
         double dz = centerZ - camZ;
-        double distSq = dx * dx + dy * dy + dz * dz;
+        double centerDistSq = dx * dx + dy * dy + dz * dz;
 
-        double safeR = Math.max(0.0, closeSafetyRadius);
-        if (distSq <= safeR * safeR) {
-            return false;
-        }
-        if (distSq > maxTraceDistance * maxTraceDistance) {
-            return false;
-        }
-
-        // Camera inside expanded box -> always visible
-        if (camX >= minX - 0.5 && camX <= maxX + 0.5
-            && camY >= minY - 0.5 && camY <= maxY + 0.5
-            && camZ >= minZ - 0.5 && camZ <= maxZ + 0.5) {
-            return false;
-        }
-
-        int maxSteps = Math.min(512, (int) Math.ceil(Math.sqrt(distSq) * 1.8) + 4);
+        int maxSteps = Math.min(512, (int) Math.ceil(Math.sqrt(centerDistSq) * 1.8) + 4);
 
         // Quick center check first — most visible entities early-out on ray 1!
         if (!isPointOccluded(camX, camY, camZ, centerX, centerY, centerZ, maxSteps, sampler)) {
             return false;
         }
 
-        // Conservative slight inset so boxes flush against opaque blocks don't false-hit their own wall
+        // Degenerate zero-volume box (e.g. invisible marker armor stand): center ray IS all 8 corners (Audit M2)
         double eps = 0.02;
         double x0 = minX + eps < maxX ? minX + eps : centerX;
         double x1 = maxX - eps > minX ? maxX - eps : centerX;
@@ -152,6 +162,10 @@ public final class VoxelDdaRaytracer {
         double y1 = maxY - eps > minY ? maxY - eps : centerY;
         double z0 = minZ + eps < maxZ ? minZ + eps : centerZ;
         double z1 = maxZ - eps > minZ ? maxZ - eps : centerZ;
+
+        if (x0 == x1 && y0 == y1 && z0 == z1) {
+            return true;
+        }
 
         if (!isPointOccluded(camX, camY, camZ, x0, y1, z0, maxSteps, sampler)) return false;
         if (!isPointOccluded(camX, camY, camZ, x1, y1, z0, maxSteps, sampler)) return false;
