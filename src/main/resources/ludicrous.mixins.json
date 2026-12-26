@@ -25,8 +25,12 @@
     "client.culling.leaf.LeafFaceCullingMixin",
     "client.hypixel.armorstand.ArmorStandFastPathMixin",
     "client.hypixel.hologram.HologramTextCacheMixin",
+    "client.render.batching.TextFeatureBatchCacheMixin",
+    "client.render.blockentity.SkullRenderTypeCacheMixin",
+    "client.render.blockentity.StaticChestFastPathMixin",
     "client.ui.DebugScreenOverlayMixin",
-    "client.ui.HudOverlayMixin"
+    "client.ui.HudOverlayMixin",
+    "client.ui.OptionsScreenShortcutMixin"
   ],
   "server": [],
   "injectors": {

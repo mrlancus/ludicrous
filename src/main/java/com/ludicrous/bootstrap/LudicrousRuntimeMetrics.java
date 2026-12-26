@@ -33,6 +33,8 @@ public final class LudicrousRuntimeMetrics {
     private final LongAdder skippedIdleHopperTicks = new LongAdder();
     private final LongAdder skippedEmptyRandomTickSections = new LongAdder();
     private final LongAdder deduplicatedBlockStateObjects = new LongAdder();
+    private final LongAdder batchedTextDraws = new LongAdder();
+    private final LongAdder staticBlockEntityFastPaths = new LongAdder();
 
     private volatile ThrottleState throttleState = ThrottleState.NORMAL;
     private volatile int activeFpsCap = 0;
@@ -49,6 +51,8 @@ public final class LudicrousRuntimeMetrics {
         long skippedIdleHopperTicks,
         long skippedEmptyRandomTickSections,
         long deduplicatedBlockStateObjects,
+        long batchedTextDraws,
+        long staticBlockEntityFastPaths,
         ThrottleState throttleState,
         int activeFpsCap,
         int governedWorkerThreads
@@ -62,14 +66,14 @@ public final class LudicrousRuntimeMetrics {
         }
 
         public String f3CompactSummary() {
-            return "LM-Skip:%d (%.0f%%) | Dbg-Skip:%d | Dedup:%d | Culled E:%d BE:%d P:%d".formatted(
+            return "LM-Skip:%d (%.0f%%) | Dedup:%d | Culled E:%d BE:%d P:%d | Txt:%d".formatted(
                 skippedLightmapUpdates,
                 lightmapSkipPercent(),
-                skippedIdleDebugDispatches,
                 deduplicatedBlockStateObjects,
                 culledEntities,
                 culledBlockEntities,
-                culledParticles
+                culledParticles,
+                batchedTextDraws + cachedHologramDraws
             );
         }
     }
@@ -114,6 +118,14 @@ public final class LudicrousRuntimeMetrics {
         deduplicatedBlockStateObjects.increment();
     }
 
+    public void recordBatchedTextDraw() {
+        batchedTextDraws.increment();
+    }
+
+    public void recordStaticBlockEntityFastPath() {
+        staticBlockEntityFastPaths.increment();
+    }
+
     public void updateThrottleState(ThrottleState state, int fpsCap) {
         this.throttleState = state == null ? ThrottleState.NORMAL : state;
         this.activeFpsCap = fpsCap;
@@ -135,6 +147,8 @@ public final class LudicrousRuntimeMetrics {
             skippedIdleHopperTicks.sum(),
             skippedEmptyRandomTickSections.sum(),
             deduplicatedBlockStateObjects.sum(),
+            batchedTextDraws.sum(),
+            staticBlockEntityFastPaths.sum(),
             throttleState,
             activeFpsCap,
             governedWorkerThreads
@@ -152,6 +166,8 @@ public final class LudicrousRuntimeMetrics {
         skippedIdleHopperTicks.reset();
         skippedEmptyRandomTickSections.reset();
         deduplicatedBlockStateObjects.reset();
+        batchedTextDraws.reset();
+        staticBlockEntityFastPaths.reset();
         throttleState = ThrottleState.NORMAL;
         activeFpsCap = 0;
         governedWorkerThreads = 0;

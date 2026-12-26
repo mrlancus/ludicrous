@@ -54,7 +54,7 @@ public final class LudicrousMixinPlugin implements IMixinConfigPlugin {
         }
         // For M1 and M3 lightweight runtime-toggleable client mixins, allow loading unless yielded so
         // in-game Mod Menu toggles, presets, and Master Switch take effect immediately without a restart.
-        if (module.milestone() == 1 || module.milestone() == 3) {
+        if (module.milestone() == 1 || module.milestone() == 3 || module.milestone() == 4) {
             return true;
         }
 
