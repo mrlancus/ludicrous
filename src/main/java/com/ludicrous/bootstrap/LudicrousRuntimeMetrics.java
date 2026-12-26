@@ -3,34 +3,70 @@ package com.ludicrous.bootstrap;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
- * Lock-free runtime observability counters displayed in the Ludicrous Overview UI and F3 debug line.
- * Zero allocations on hot paths.
+ * Lock-free runtime observability counters displayed in the Ludicrous Overview UI,
+ * optional compact HUD overlay, and F3 debug line. Zero allocations on hot paths.
  */
 public final class LudicrousRuntimeMetrics {
+    public enum ThrottleState {
+        NORMAL("Focused"),
+        UNFOCUSED("Unfocused"),
+        MINIMIZED("Minimized");
+
+        private final String label;
+
+        ThrottleState(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+    }
+
     private final LongAdder culledEntities = new LongAdder();
     private final LongAdder culledBlockEntities = new LongAdder();
     private final LongAdder culledParticles = new LongAdder();
     private final LongAdder skippedLightmapUpdates = new LongAdder();
+    private final LongAdder performedLightmapUpdates = new LongAdder();
+    private final LongAdder skippedIdleDebugDispatches = new LongAdder();
     private final LongAdder cachedHologramDraws = new LongAdder();
     private final LongAdder skippedIdleHopperTicks = new LongAdder();
     private final LongAdder skippedEmptyRandomTickSections = new LongAdder();
+
+    private volatile ThrottleState throttleState = ThrottleState.NORMAL;
+    private volatile int activeFpsCap = 0;
+    private volatile int governedWorkerThreads = 0;
 
     public record Snapshot(
         long culledEntities,
         long culledBlockEntities,
         long culledParticles,
         long skippedLightmapUpdates,
+        long performedLightmapUpdates,
+        long skippedIdleDebugDispatches,
         long cachedHologramDraws,
         long skippedIdleHopperTicks,
-        long skippedEmptyRandomTickSections
+        long skippedEmptyRandomTickSections,
+        ThrottleState throttleState,
+        int activeFpsCap,
+        int governedWorkerThreads
     ) {
+        public double lightmapSkipPercent() {
+            long total = skippedLightmapUpdates + performedLightmapUpdates;
+            if (total == 0L) {
+                return 0.0;
+            }
+            return (skippedLightmapUpdates * 100.0) / total;
+        }
+
         public String f3CompactSummary() {
-            return "Culled E:%d BE:%d P:%d | LM-Skip:%d | Holo:%d".formatted(
+            return "LM-Skip:%d (%.0f%%) | Dbg-Skip:%d | Culled E:%d BE:%d P:%d".formatted(
+                skippedLightmapUpdates,
+                lightmapSkipPercent(),
+                skippedIdleDebugDispatches,
                 culledEntities,
                 culledBlockEntities,
-                culledParticles,
-                skippedLightmapUpdates,
-                cachedHologramDraws
+                culledParticles
             );
         }
     }
@@ -51,6 +87,14 @@ public final class LudicrousRuntimeMetrics {
         skippedLightmapUpdates.increment();
     }
 
+    public void recordPerformedLightmapUpdate() {
+        performedLightmapUpdates.increment();
+    }
+
+    public void recordSkippedIdleDebugDispatch() {
+        skippedIdleDebugDispatches.increment();
+    }
+
     public void recordCachedHologramDraw() {
         cachedHologramDraws.increment();
     }
@@ -63,15 +107,29 @@ public final class LudicrousRuntimeMetrics {
         skippedEmptyRandomTickSections.increment();
     }
 
+    public void updateThrottleState(ThrottleState state, int fpsCap) {
+        this.throttleState = state == null ? ThrottleState.NORMAL : state;
+        this.activeFpsCap = fpsCap;
+    }
+
+    public void recordGovernedWorkerThreads(int threads) {
+        this.governedWorkerThreads = threads;
+    }
+
     public Snapshot snapshot() {
         return new Snapshot(
             culledEntities.sum(),
             culledBlockEntities.sum(),
             culledParticles.sum(),
             skippedLightmapUpdates.sum(),
+            performedLightmapUpdates.sum(),
+            skippedIdleDebugDispatches.sum(),
             cachedHologramDraws.sum(),
             skippedIdleHopperTicks.sum(),
-            skippedEmptyRandomTickSections.sum()
+            skippedEmptyRandomTickSections.sum(),
+            throttleState,
+            activeFpsCap,
+            governedWorkerThreads
         );
     }
 
@@ -80,8 +138,13 @@ public final class LudicrousRuntimeMetrics {
         culledBlockEntities.reset();
         culledParticles.reset();
         skippedLightmapUpdates.reset();
+        performedLightmapUpdates.reset();
+        skippedIdleDebugDispatches.reset();
         cachedHologramDraws.reset();
         skippedIdleHopperTicks.reset();
         skippedEmptyRandomTickSections.reset();
+        throttleState = ThrottleState.NORMAL;
+        activeFpsCap = 0;
+        governedWorkerThreads = 0;
     }
 }

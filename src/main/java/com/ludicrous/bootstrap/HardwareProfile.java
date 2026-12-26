@@ -137,9 +137,9 @@ public final class HardwareProfile {
             return 1;
         }
         if (cpuCores <= 8) {
-            return 2;
+            return Math.max(2, cpuCores / 2 - 1);
         }
-        return Math.min(6, Math.max(2, cpuCores / 3));
+        return Math.min(8, Math.max(4, cpuCores / 2));
     }
 
     public int recommendedServerIoThreads() {

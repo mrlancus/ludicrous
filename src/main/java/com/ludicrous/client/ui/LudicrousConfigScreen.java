@@ -278,24 +278,37 @@ public final class LudicrousConfigScreen extends Screen {
             0xFF88EE88
         );
 
-        int configuredCount = 0;
+        int activeCount = 0;
+        int upcomingCount = 0;
         int yieldedCount = 0;
         int disabledCount = 0;
         for (OptimizationModule mod : OptimizationModule.values()) {
             ModuleRuntimeState state = evaluateWorkingModuleState(mod);
             switch (state) {
-                case ACTIVE, CONFIGURED_UPCOMING -> configuredCount++;
+                case ACTIVE -> activeCount++;
+                case CONFIGURED_UPCOMING -> upcomingCount++;
                 case YIELDED_TO_MOD -> yieldedCount++;
                 case DISABLED_BY_USER, INACTIVE_WRONG_SIDE -> disabledCount++;
             }
         }
 
         listWidget.addInfoCard(
+            "Live Milestone 1 Telemetry (" + metrics.throttleState().label() + ")",
+            "Lightmap Skipped: " + metrics.skippedLightmapUpdates()
+                + " (" + String.format("%.0f%%", metrics.lightmapSkipPercent()) + ")  •  "
+                + "Idle Debug Skipped: " + metrics.skippedIdleDebugDispatches()
+                + "  •  Active Workers: "
+                + (metrics.governedWorkerThreads() > 0 ? metrics.governedWorkerThreads() : effectiveWorkerThreadsPreview()),
+            "M1 LIVE",
+            0xFF55FF88
+        );
+
+        listWidget.addInfoCard(
             "Optimization Modules (" + OptimizationModule.values().length + " total)",
-            configuredCount + " enabled  •  " + yieldedCount + " auto-yielded  •  " + disabledCount + " off  •  "
-                + metrics.f3CompactSummary(),
-            "M0 READY",
-            0xFF55D6FF
+            activeCount + " active now  •  " + upcomingCount + " configured (M2-M5)  •  "
+                + yieldedCount + " auto-yielded  •  " + disabledCount + " off",
+            activeCount > 0 ? activeCount + " ACTIVE" : "PAUSED",
+            activeCount > 0 ? 0xFF55FF88 : 0xFFFF6666
         );
 
         listWidget.addSectionHeader(

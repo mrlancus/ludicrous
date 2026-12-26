@@ -5,7 +5,14 @@
   "compatibilityLevel": "JAVA_25",
   "plugin": "com.ludicrous.bootstrap.LudicrousMixinPlugin",
   "mixins": [],
-  "client": [],
+  "client": [
+    "client.tick.lightmap.LightmapCacheMixin",
+    "client.tick.debug.DebugRendererSkipMixin",
+    "client.tick.fps.BackgroundFpsThrottleMixin",
+    "client.tick.workers.WorkerThreadGovernorMixin",
+    "client.ui.DebugScreenOverlayMixin",
+    "client.ui.HudOverlayMixin"
+  ],
   "server": [],
   "injectors": {
     "defaultRequire": 1

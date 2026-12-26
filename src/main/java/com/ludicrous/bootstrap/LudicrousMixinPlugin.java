@@ -36,18 +36,14 @@ public final class LudicrousMixinPlugin implements IMixinConfigPlugin {
             return false;
         }
 
-        if (!LudicrousBootstrap.config().general.masterEnabled) {
-            return false;
-        }
-
         Optional<OptimizationModule> moduleOpt = OptimizationModule.findByMixinClassName(mixinClassName);
         if (moduleOpt.isEmpty()) {
             return true;
         }
 
         OptimizationModule module = moduleOpt.get();
-        ModuleRuntimeState state = LudicrousBootstrap.evaluateModuleState(module);
-        if (state == ModuleRuntimeState.YIELDED_TO_MOD) {
+        if (LudicrousBootstrap.config().general.autoCompatYielding
+            && LudicrousBootstrap.compatReport().isYielded(module)) {
             LudicrousConstants.LOGGER.info(
                 "Skipping mixin {} ({}) — {}",
                 mixinClassName,
@@ -56,6 +52,16 @@ public final class LudicrousMixinPlugin implements IMixinConfigPlugin {
             );
             return false;
         }
+        // For M1 lightweight runtime-toggleable mixins, allow loading unless yielded so in-game Mod Menu
+        // toggles and Master Switch take effect immediately without a restart.
+        if (module.milestone() == 1) {
+            return true;
+        }
+
+        if (!LudicrousBootstrap.config().general.masterEnabled) {
+            return false;
+        }
+        ModuleRuntimeState state = LudicrousBootstrap.evaluateModuleState(module);
         return state == ModuleRuntimeState.ACTIVE || state == ModuleRuntimeState.CONFIGURED_UPCOMING;
     }
 
