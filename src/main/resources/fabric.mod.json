@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "id": "ludicrous",
+  "version": "${version}",
+  "name": "Ludicrous",
+  "description": "Universal Fabric performance mod for Client, Singleplayer, and Dedicated Servers. 100% vanilla parity, 100% Hypixel Watchdog safe, Blaze3D-only, hardware auto-presets, and zero required library mods.",
+  "authors": [
+    "mrlancus"
+  ],
+  "contact": {
+    "homepage": "https://github.com/mrlancus/ludicrous",
+    "sources": "https://github.com/mrlancus/ludicrous",
+    "issues": "https://github.com/mrlancus/ludicrous/issues"
+  },
+  "license": "LGPL-3.0-or-later",
+  "icon": "assets/ludicrous/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.ludicrous.LudicrousMod"
+    ],
+    "client": [
+      "com.ludicrous.client.LudicrousClient"
+    ],
+    "server": [
+      "com.ludicrous.server.LudicrousServer"
+    ],
+    "modmenu": [
+      "com.ludicrous.client.compat.LudicrousModMenuApi"
+    ]
+  },
+  "mixins": [
+    "ludicrous.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=25"
+  },
+  "suggests": {
+    "sodium": ">=0.9.4",
+    "modmenu": "*",
+    "fabric-api": "*"
+  },
+  "custom": {
+    "modmenu": {
+      "links": {
+        "modmenu.github_releases": "https://github.com/mrlancus/ludicrous/releases"
+      }
+    }
+  }
+}

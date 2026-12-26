@@ -1,0 +1,534 @@
+package com.ludicrous.config;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
+import com.ludicrous.LudicrousConstants;
+import com.ludicrous.bootstrap.OptimizationModule;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Objects;
+
+/**
+ * Gson-backed configuration for Ludicrous stored at {@code config/ludicrous.json}.
+ * Requires zero external config libraries and supports rich per-subsystem customization + presets.
+ */
+public final class LudicrousConfig {
+    public static final int CURRENT_SCHEMA_VERSION = 1;
+
+    private static final Gson GSON = new GsonBuilder()
+        .setPrettyPrinting()
+        .disableHtmlEscaping()
+        .create();
+
+    public int schemaVersion = CURRENT_SCHEMA_VERSION;
+    public GeneralSettings general = new GeneralSettings();
+    public TickSettings tick = new TickSettings();
+    public MemorySettings memory = new MemorySettings();
+    public CullingSettings culling = new CullingSettings();
+    public HypixelSettings hypixel = new HypixelSettings();
+    public RenderSettings render = new RenderSettings();
+    public ServerSettings server = new ServerSettings();
+
+    public static final class GeneralSettings {
+        public PerformancePreset preset = PerformancePreset.AUTO;
+        public boolean masterEnabled = true;
+        public boolean autoCompatYielding = true;
+        public boolean showF3DebugLine = true;
+        public boolean showHudOverlay = false;
+        public boolean verboseStartupLog = false;
+
+        public GeneralSettings copy() {
+            GeneralSettings c = new GeneralSettings();
+            c.preset = this.preset;
+            c.masterEnabled = this.masterEnabled;
+            c.autoCompatYielding = this.autoCompatYielding;
+            c.showF3DebugLine = this.showF3DebugLine;
+            c.showHudOverlay = this.showHudOverlay;
+            c.verboseStartupLog = this.verboseStartupLog;
+            return c;
+        }
+    }
+
+    public static final class TickSettings {
+        public boolean lightmapCaching = true;
+        public boolean skipIdleDebugRenderers = true;
+        public boolean backgroundFpsThrottling = true;
+        public int unfocusedFpsLimit = 15;
+        public int minimizedFpsLimit = 1;
+        public boolean workerThreadGovernor = true;
+        /** 0 = automatic hardware-based thread budget; 1..16 = explicit cap. */
+        public int workerThreadCap = 0;
+
+        public TickSettings copy() {
+            TickSettings c = new TickSettings();
+            c.lightmapCaching = this.lightmapCaching;
+            c.skipIdleDebugRenderers = this.skipIdleDebugRenderers;
+            c.backgroundFpsThrottling = this.backgroundFpsThrottling;
+            c.unfocusedFpsLimit = this.unfocusedFpsLimit;
+            c.minimizedFpsLimit = this.minimizedFpsLimit;
+            c.workerThreadGovernor = this.workerThreadGovernor;
+            c.workerThreadCap = this.workerThreadCap;
+            return c;
+        }
+
+        public boolean sameTuningAs(TickSettings o) {
+            return lightmapCaching == o.lightmapCaching
+                && skipIdleDebugRenderers == o.skipIdleDebugRenderers
+                && backgroundFpsThrottling == o.backgroundFpsThrottling
+                && unfocusedFpsLimit == o.unfocusedFpsLimit
+                && minimizedFpsLimit == o.minimizedFpsLimit
+                && workerThreadGovernor == o.workerThreadGovernor
+                && workerThreadCap == o.workerThreadCap;
+        }
+    }
+
+    public static final class MemorySettings {
+        public boolean blockStateTableDeduplication = true;
+        public boolean hotPathAllocationCuts = true;
+        public boolean fastVoxelShapeMath = true;
+        public boolean compactTrigLookup = true;
+
+        public MemorySettings copy() {
+            MemorySettings c = new MemorySettings();
+            c.blockStateTableDeduplication = this.blockStateTableDeduplication;
+            c.hotPathAllocationCuts = this.hotPathAllocationCuts;
+            c.fastVoxelShapeMath = this.fastVoxelShapeMath;
+            c.compactTrigLookup = this.compactTrigLookup;
+            return c;
+        }
+
+        public boolean sameTuningAs(MemorySettings o) {
+            return blockStateTableDeduplication == o.blockStateTableDeduplication
+                && hotPathAllocationCuts == o.hotPathAllocationCuts
+                && fastVoxelShapeMath == o.fastVoxelShapeMath
+                && compactTrigLookup == o.compactTrigLookup;
+        }
+    }
+
+    public static final class CullingSettings {
+        public boolean asyncOcclusionCulling = true;
+        public int occlusionTraceDistance = 128;
+        public int closeSafetyRadius = 6;
+        public boolean exemptGlowingEntities = true;
+        public boolean cullBlockEntities = true;
+        public boolean cullParticles = true;
+        public boolean cullSignBackfaces = true;
+        public boolean cullItemFrameBackfaces = true;
+        public LeafCullingMode leafCullingMode = LeafCullingMode.CHECKERED;
+
+        public CullingSettings copy() {
+            CullingSettings c = new CullingSettings();
+            c.asyncOcclusionCulling = this.asyncOcclusionCulling;
+            c.occlusionTraceDistance = this.occlusionTraceDistance;
+            c.closeSafetyRadius = this.closeSafetyRadius;
+            c.exemptGlowingEntities = this.exemptGlowingEntities;
+            c.cullBlockEntities = this.cullBlockEntities;
+            c.cullParticles = this.cullParticles;
+            c.cullSignBackfaces = this.cullSignBackfaces;
+            c.cullItemFrameBackfaces = this.cullItemFrameBackfaces;
+            c.leafCullingMode = this.leafCullingMode;
+            return c;
+        }
+
+        public boolean sameTuningAs(CullingSettings o) {
+            return asyncOcclusionCulling == o.asyncOcclusionCulling
+                && occlusionTraceDistance == o.occlusionTraceDistance
+                && closeSafetyRadius == o.closeSafetyRadius
+                && exemptGlowingEntities == o.exemptGlowingEntities
+                && cullBlockEntities == o.cullBlockEntities
+                && cullParticles == o.cullParticles
+                && cullSignBackfaces == o.cullSignBackfaces
+                && cullItemFrameBackfaces == o.cullItemFrameBackfaces
+                && leafCullingMode == o.leafCullingMode;
+        }
+    }
+
+    public static final class HypixelSettings {
+        public boolean armorStandHologramFastPath = true;
+        public boolean hologramGlyphLayoutCache = true;
+        public int hologramCacheMaxEntries = 1024;
+        public boolean skyblockModSafetyExemptions = true;
+
+        public HypixelSettings copy() {
+            HypixelSettings c = new HypixelSettings();
+            c.armorStandHologramFastPath = this.armorStandHologramFastPath;
+            c.hologramGlyphLayoutCache = this.hologramGlyphLayoutCache;
+            c.hologramCacheMaxEntries = this.hologramCacheMaxEntries;
+            c.skyblockModSafetyExemptions = this.skyblockModSafetyExemptions;
+            return c;
+        }
+
+        public boolean sameTuningAs(HypixelSettings o) {
+            return armorStandHologramFastPath == o.armorStandHologramFastPath
+                && hologramGlyphLayoutCache == o.hologramGlyphLayoutCache
+                && hologramCacheMaxEntries == o.hologramCacheMaxEntries
+                && skyblockModSafetyExemptions == o.skyblockModSafetyExemptions;
+        }
+    }
+
+    public static final class RenderSettings {
+        public boolean immediateModeBatching = true;
+        public boolean staticBlockEntityFastPath = true;
+        public boolean irisShadowPassCulling = true;
+        public boolean irisReversedZShadowFix = true;
+
+        public RenderSettings copy() {
+            RenderSettings c = new RenderSettings();
+            c.immediateModeBatching = this.immediateModeBatching;
+            c.staticBlockEntityFastPath = this.staticBlockEntityFastPath;
+            c.irisShadowPassCulling = this.irisShadowPassCulling;
+            c.irisReversedZShadowFix = this.irisReversedZShadowFix;
+            return c;
+        }
+
+        public boolean sameTuningAs(RenderSettings o) {
+            return immediateModeBatching == o.immediateModeBatching
+                && staticBlockEntityFastPath == o.staticBlockEntityFastPath
+                && irisShadowPassCulling == o.irisShadowPassCulling
+                && irisReversedZShadowFix == o.irisReversedZShadowFix;
+        }
+    }
+
+    public static final class ServerSettings {
+        public boolean hopperInventoryCaching = true;
+        public boolean randomTickSectionBitmasks = true;
+        public boolean poiLookupCache = true;
+        public boolean chunkSliceCollisionBroadPhase = true;
+        public boolean asyncChunkRegionIo = true;
+        /** 0 = automatic hardware-governed I/O worker count; 1..8 = explicit count. */
+        public int serverIoThreads = 0;
+
+        public ServerSettings copy() {
+            ServerSettings c = new ServerSettings();
+            c.hopperInventoryCaching = this.hopperInventoryCaching;
+            c.randomTickSectionBitmasks = this.randomTickSectionBitmasks;
+            c.poiLookupCache = this.poiLookupCache;
+            c.chunkSliceCollisionBroadPhase = this.chunkSliceCollisionBroadPhase;
+            c.asyncChunkRegionIo = this.asyncChunkRegionIo;
+            c.serverIoThreads = this.serverIoThreads;
+            return c;
+        }
+
+        public boolean sameTuningAs(ServerSettings o) {
+            return hopperInventoryCaching == o.hopperInventoryCaching
+                && randomTickSectionBitmasks == o.randomTickSectionBitmasks
+                && poiLookupCache == o.poiLookupCache
+                && chunkSliceCollisionBroadPhase == o.chunkSliceCollisionBroadPhase
+                && asyncChunkRegionIo == o.asyncChunkRegionIo
+                && serverIoThreads == o.serverIoThreads;
+        }
+    }
+
+    public static LudicrousConfig createForPreset(PerformancePreset selectedPreset, PerformancePreset autoRecommended) {
+        LudicrousConfig config = new LudicrousConfig();
+        config.applyPreset(selectedPreset, autoRecommended);
+        return config;
+    }
+
+    /**
+     * Applies a curated performance preset cleanly, updating all tuning knobs while preserving
+     * user UI preferences (HUD overlay, F3 debug line, startup log verbosity, and compat yielding).
+     */
+    public void applyPreset(PerformancePreset selectedPreset, PerformancePreset autoRecommended) {
+        PerformancePreset safeSelected = selectedPreset == null ? PerformancePreset.AUTO : selectedPreset;
+        PerformancePreset effective = resolveEffectivePreset(safeSelected, autoRecommended);
+        this.general.preset = safeSelected;
+
+        // Baseline: enable safe core systems
+        this.tick.lightmapCaching = true;
+        this.tick.skipIdleDebugRenderers = true;
+        this.tick.backgroundFpsThrottling = true;
+        this.tick.workerThreadGovernor = true;
+        this.tick.workerThreadCap = 0;
+
+        this.memory.blockStateTableDeduplication = true;
+        this.memory.hotPathAllocationCuts = true;
+        this.memory.fastVoxelShapeMath = true;
+        this.memory.compactTrigLookup = true;
+
+        this.culling.exemptGlowingEntities = true;
+        this.hypixel.skyblockModSafetyExemptions = true;
+
+        this.server.hopperInventoryCaching = true;
+        this.server.randomTickSectionBitmasks = true;
+        this.server.poiLookupCache = true;
+        this.server.chunkSliceCollisionBroadPhase = true;
+        this.server.asyncChunkRegionIo = true;
+        this.server.serverIoThreads = 0;
+
+        switch (effective) {
+            case POTATO_MAC -> {
+                this.tick.unfocusedFpsLimit = 15;
+                this.tick.minimizedFpsLimit = 1;
+                this.culling.asyncOcclusionCulling = true;
+                this.culling.occlusionTraceDistance = 96;
+                this.culling.closeSafetyRadius = 6;
+                this.culling.cullBlockEntities = true;
+                this.culling.cullParticles = true;
+                this.culling.cullSignBackfaces = true;
+                this.culling.cullItemFrameBackfaces = true;
+                this.culling.leafCullingMode = LeafCullingMode.DEPTH_2;
+                this.hypixel.armorStandHologramFastPath = true;
+                this.hypixel.hologramGlyphLayoutCache = true;
+                this.hypixel.hologramCacheMaxEntries = 1024;
+                this.render.immediateModeBatching = true;
+                this.render.staticBlockEntityFastPath = true;
+                this.render.irisShadowPassCulling = true;
+                this.render.irisReversedZShadowFix = true;
+            }
+            case HYPIXEL -> {
+                this.tick.unfocusedFpsLimit = 20;
+                this.tick.minimizedFpsLimit = 2;
+                this.culling.asyncOcclusionCulling = true;
+                this.culling.occlusionTraceDistance = 128;
+                this.culling.closeSafetyRadius = 8;
+                this.culling.cullBlockEntities = true;
+                this.culling.cullParticles = true;
+                this.culling.cullSignBackfaces = true;
+                this.culling.cullItemFrameBackfaces = true;
+                this.culling.leafCullingMode = LeafCullingMode.CHECKERED;
+                this.hypixel.armorStandHologramFastPath = true;
+                this.hypixel.hologramGlyphLayoutCache = true;
+                this.hypixel.hologramCacheMaxEntries = 2048;
+                this.render.immediateModeBatching = true;
+                this.render.staticBlockEntityFastPath = true;
+                this.render.irisShadowPassCulling = true;
+                this.render.irisReversedZShadowFix = true;
+            }
+            case DESKTOP -> {
+                this.tick.unfocusedFpsLimit = 30;
+                this.tick.minimizedFpsLimit = 5;
+                this.culling.asyncOcclusionCulling = true;
+                this.culling.occlusionTraceDistance = 192;
+                this.culling.closeSafetyRadius = 8;
+                this.culling.cullBlockEntities = true;
+                this.culling.cullParticles = true;
+                this.culling.cullSignBackfaces = true;
+                this.culling.cullItemFrameBackfaces = true;
+                this.culling.leafCullingMode = LeafCullingMode.HOLLOW;
+                this.hypixel.armorStandHologramFastPath = true;
+                this.hypixel.hologramGlyphLayoutCache = true;
+                this.hypixel.hologramCacheMaxEntries = 1024;
+                this.render.immediateModeBatching = true;
+                this.render.staticBlockEntityFastPath = true;
+                this.render.irisShadowPassCulling = true;
+                this.render.irisReversedZShadowFix = true;
+            }
+            case ULTRA_SAFE -> {
+                this.tick.unfocusedFpsLimit = 30;
+                this.tick.minimizedFpsLimit = 5;
+                this.culling.asyncOcclusionCulling = false;
+                this.culling.occlusionTraceDistance = 128;
+                this.culling.closeSafetyRadius = 8;
+                this.culling.cullBlockEntities = false;
+                this.culling.cullParticles = false;
+                this.culling.cullSignBackfaces = false;
+                this.culling.cullItemFrameBackfaces = false;
+                this.culling.leafCullingMode = LeafCullingMode.OFF;
+                this.hypixel.armorStandHologramFastPath = false;
+                this.hypixel.hologramGlyphLayoutCache = false;
+                this.hypixel.hologramCacheMaxEntries = 512;
+                this.render.immediateModeBatching = false;
+                this.render.staticBlockEntityFastPath = false;
+                this.render.irisShadowPassCulling = false;
+                this.render.irisReversedZShadowFix = true;
+            }
+            case BALANCED, AUTO, CUSTOM -> {
+                this.tick.unfocusedFpsLimit = 30;
+                this.tick.minimizedFpsLimit = 5;
+                this.culling.asyncOcclusionCulling = true;
+                this.culling.occlusionTraceDistance = 128;
+                this.culling.closeSafetyRadius = 6;
+                this.culling.cullBlockEntities = true;
+                this.culling.cullParticles = true;
+                this.culling.cullSignBackfaces = true;
+                this.culling.cullItemFrameBackfaces = true;
+                this.culling.leafCullingMode = LeafCullingMode.CHECKERED;
+                this.hypixel.armorStandHologramFastPath = true;
+                this.hypixel.hologramGlyphLayoutCache = true;
+                this.hypixel.hologramCacheMaxEntries = 1024;
+                this.render.immediateModeBatching = true;
+                this.render.staticBlockEntityFastPath = true;
+                this.render.irisShadowPassCulling = true;
+                this.render.irisReversedZShadowFix = true;
+            }
+        }
+        sanitize();
+    }
+
+    public static PerformancePreset resolveEffectivePreset(PerformancePreset selected, PerformancePreset autoRecommended) {
+        PerformancePreset fallback = (autoRecommended == null || autoRecommended == PerformancePreset.AUTO || autoRecommended == PerformancePreset.CUSTOM)
+            ? PerformancePreset.BALANCED
+            : autoRecommended;
+        if (selected == null || selected == PerformancePreset.AUTO) {
+            return fallback;
+        }
+        return selected;
+    }
+
+    public PerformancePreset effectivePreset(PerformancePreset autoRecommended) {
+        return resolveEffectivePreset(this.general.preset, autoRecommended);
+    }
+
+    /**
+     * Checks if all performance tuning fields match the specified template preset.
+     */
+    public boolean matchesTemplate(PerformancePreset template, PerformancePreset autoRecommended) {
+        if (template == PerformancePreset.CUSTOM) {
+            return false;
+        }
+        LudicrousConfig ref = createForPreset(template, autoRecommended);
+        return this.tick.sameTuningAs(ref.tick)
+            && this.memory.sameTuningAs(ref.memory)
+            && this.culling.sameTuningAs(ref.culling)
+            && this.hypixel.sameTuningAs(ref.hypixel)
+            && this.render.sameTuningAs(ref.render)
+            && this.server.sameTuningAs(ref.server);
+    }
+
+    /**
+     * Updates {@code general.preset} to {@link PerformancePreset#CUSTOM} if tuning fields no longer
+     * match the currently selected template preset.
+     */
+    public void syncPresetAfterManualEdit(PerformancePreset autoRecommended) {
+        if (this.general.preset != PerformancePreset.CUSTOM && !matchesTemplate(this.general.preset, autoRecommended)) {
+            this.general.preset = PerformancePreset.CUSTOM;
+        }
+    }
+
+    public boolean isModuleEnabled(OptimizationModule module) {
+        if (!general.masterEnabled) {
+            return false;
+        }
+        return switch (module) {
+            case LIGHTMAP_CACHING -> tick.lightmapCaching;
+            case IDLE_DEBUG_SKIP -> tick.skipIdleDebugRenderers;
+            case BACKGROUND_FPS_THROTTLER -> tick.backgroundFpsThrottling;
+            case WORKER_THREAD_GOVERNOR -> tick.workerThreadGovernor;
+            case BLOCKSTATE_TABLE_DEDUP -> memory.blockStateTableDeduplication;
+            case HOT_PATH_ALLOCATION_CUTS -> memory.hotPathAllocationCuts;
+            case FAST_VOXEL_SHAPE_MATH -> memory.fastVoxelShapeMath;
+            case COMPACT_TRIG_LOOKUP -> memory.compactTrigLookup;
+            case ASYNC_OCCLUSION_CULLING -> culling.asyncOcclusionCulling;
+            case BLOCK_ENTITY_CULLING -> culling.cullBlockEntities;
+            case PARTICLE_CULLING -> culling.cullParticles;
+            case SIGN_BACKFACE_CULLING -> culling.cullSignBackfaces;
+            case ITEM_FRAME_BACKFACE_CULLING -> culling.cullItemFrameBackfaces;
+            case LEAF_FACE_CULLING -> culling.leafCullingMode != LeafCullingMode.OFF;
+            case HYPIXEL_ARMOR_STAND_FAST_PATH -> hypixel.armorStandHologramFastPath;
+            case HYPIXEL_HOLOGRAM_TEXT_CACHE -> hypixel.hologramGlyphLayoutCache;
+            case IMMEDIATE_MODE_BATCHING -> render.immediateModeBatching;
+            case STATIC_BLOCK_ENTITY_FAST_PATH -> render.staticBlockEntityFastPath;
+            case IRIS_SHADOW_PASS_CULLING -> render.irisShadowPassCulling;
+            case IRIS_REVERSED_Z_SHADOW_FIX -> render.irisReversedZShadowFix;
+            case HOPPER_INVENTORY_CACHING -> server.hopperInventoryCaching;
+            case RANDOM_TICK_SECTION_BITMASKS -> server.randomTickSectionBitmasks;
+            case POI_LOOKUP_CACHE -> server.poiLookupCache;
+            case CHUNK_SLICE_COLLISION_BROADPHASE -> server.chunkSliceCollisionBroadPhase;
+            case ASYNC_CHUNK_REGION_IO -> server.asyncChunkRegionIo;
+        };
+    }
+
+    public void sanitize() {
+        if (general == null) general = new GeneralSettings();
+        if (tick == null) tick = new TickSettings();
+        if (memory == null) memory = new MemorySettings();
+        if (culling == null) culling = new CullingSettings();
+        if (hypixel == null) hypixel = new HypixelSettings();
+        if (render == null) render = new RenderSettings();
+        if (server == null) server = new ServerSettings();
+
+        if (general.preset == null) general.preset = PerformancePreset.AUTO;
+        if (culling.leafCullingMode == null) culling.leafCullingMode = LeafCullingMode.CHECKERED;
+
+        schemaVersion = CURRENT_SCHEMA_VERSION;
+        tick.unfocusedFpsLimit = clamp(tick.unfocusedFpsLimit, 5, 60);
+        tick.minimizedFpsLimit = clamp(tick.minimizedFpsLimit, 1, Math.min(30, tick.unfocusedFpsLimit));
+        tick.workerThreadCap = clamp(tick.workerThreadCap, 0, 16);
+
+        culling.occlusionTraceDistance = clamp(culling.occlusionTraceDistance, 32, 256);
+        culling.closeSafetyRadius = clamp(culling.closeSafetyRadius, 2, 16);
+
+        hypixel.hologramCacheMaxEntries = clamp(hypixel.hologramCacheMaxEntries, 128, 4096);
+        server.serverIoThreads = clamp(server.serverIoThreads, 0, 8);
+    }
+
+    public LudicrousConfig copy() {
+        LudicrousConfig copy = new LudicrousConfig();
+        copy.schemaVersion = this.schemaVersion;
+        copy.general = this.general.copy();
+        copy.tick = this.tick.copy();
+        copy.memory = this.memory.copy();
+        copy.culling = this.culling.copy();
+        copy.hypixel = this.hypixel.copy();
+        copy.render = this.render.copy();
+        copy.server = this.server.copy();
+        return copy;
+    }
+
+    public static LudicrousConfig load(Path configFile, PerformancePreset autoRecommended) {
+        Objects.requireNonNull(configFile, "configFile");
+        if (!Files.exists(configFile)) {
+            LudicrousConfig fresh = createForPreset(PerformancePreset.AUTO, autoRecommended);
+            fresh.save(configFile);
+            return fresh;
+        }
+
+        try (Reader reader = Files.newBufferedReader(configFile, StandardCharsets.UTF_8)) {
+            LudicrousConfig loaded = GSON.fromJson(reader, LudicrousConfig.class);
+            if (loaded == null) {
+                LudicrousConfig fresh = createForPreset(PerformancePreset.AUTO, autoRecommended);
+                fresh.save(configFile);
+                return fresh;
+            }
+            loaded.sanitize();
+            // If preset is AUTO, keep tuning synced with hardware auto-recommendation unless user edited values
+            if (loaded.general.preset == PerformancePreset.AUTO) {
+                loaded.applyPreset(PerformancePreset.AUTO, autoRecommended);
+            }
+            return loaded;
+        } catch (IOException | JsonParseException e) {
+            LudicrousConstants.LOGGER.warn(
+                "Failed to read {} ({}); falling back to hardware-recommended defaults.",
+                configFile, e.getMessage()
+            );
+            LudicrousConfig fresh = createForPreset(PerformancePreset.AUTO, autoRecommended);
+            fresh.save(configFile);
+            return fresh;
+        }
+    }
+
+    public void save(Path configFile) {
+        Objects.requireNonNull(configFile, "configFile");
+        sanitize();
+        try {
+            Path parent = configFile.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Path tmp = configFile.resolveSibling(configFile.getFileName() + ".tmp");
+            try (Writer writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
+                GSON.toJson(this, writer);
+            }
+            try {
+                Files.move(tmp, configFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(tmp, configFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            LudicrousConstants.LOGGER.error("Failed to save Ludicrous config to {}", configFile, e);
+        }
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+}

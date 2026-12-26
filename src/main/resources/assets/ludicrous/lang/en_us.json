@@ -1,0 +1,10 @@
+{
+  "modmenu.nameTranslation.ludicrous": "Ludicrous",
+  "modmenu.summaryTranslation.ludicrous": "Universal performance mod — 100% vanilla parity, Watchdog safe, zero extra libraries.",
+  "modmenu.descriptionTranslation.ludicrous": "Universal Fabric performance mod for Client, Singleplayer, and Dedicated Servers on Minecraft 26.2+. Features hardware auto-presets (Intel Mac, Hypixel Skyblock, Balanced, Desktop), auto-yielding mod compatibility, Blaze3D-only rendering hooks, and rich in-game customization.",
+  "screen.ludicrous.title": "Ludicrous Performance Settings",
+  "screen.ludicrous.done": "Save & Done",
+  "screen.ludicrous.cancel": "Cancel",
+  "screen.ludicrous.apply_preset": "Reset to Preset",
+  "screen.ludicrous.copy_diagnostics": "Copy Diagnostics"
+}

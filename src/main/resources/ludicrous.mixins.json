@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.ludicrous.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "plugin": "com.ludicrous.bootstrap.LudicrousMixinPlugin",
+  "mixins": [],
+  "client": [],
+  "server": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
