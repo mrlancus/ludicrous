@@ -293,19 +293,30 @@ public final class LudicrousConfigScreen extends Screen {
         }
 
         listWidget.addInfoCard(
-            "Live Milestone 1 Telemetry (" + metrics.throttleState().label() + ")",
-            "Lightmap Skipped: " + metrics.skippedLightmapUpdates()
+            "Live Tick & Memory Telemetry (" + metrics.throttleState().label() + ")",
+            "LM-Skip: " + metrics.skippedLightmapUpdates()
                 + " (" + String.format("%.0f%%", metrics.lightmapSkipPercent()) + ")  •  "
-                + "Idle Debug Skipped: " + metrics.skippedIdleDebugDispatches()
-                + "  •  Active Workers: "
+                + "Dbg-Skip: " + metrics.skippedIdleDebugDispatches()
+                + "  •  BlockState Dedup: " + metrics.deduplicatedBlockStateObjects()
+                + "  •  Workers: "
                 + (metrics.governedWorkerThreads() > 0 ? metrics.governedWorkerThreads() : effectiveWorkerThreadsPreview()),
-            "M1 LIVE",
+            "M1-M2 LIVE",
+            0xFF55FF88
+        );
+
+        listWidget.addInfoCard(
+            "Live Culling & Hypixel Telemetry",
+            "Culled E: " + metrics.culledEntities()
+                + "  •  BE/Signs: " + metrics.culledBlockEntities()
+                + "  •  Particles: " + metrics.culledParticles()
+                + "  •  Holograms/Stands: " + metrics.cachedHologramDraws(),
+            "M3 LIVE",
             0xFF55FF88
         );
 
         listWidget.addInfoCard(
             "Optimization Modules (" + OptimizationModule.values().length + " total)",
-            activeCount + " active now  •  " + upcomingCount + " configured (M2-M5)  •  "
+            activeCount + " active now  •  " + upcomingCount + " configured (M4-M5)  •  "
                 + yieldedCount + " auto-yielded  •  " + disabledCount + " off",
             activeCount > 0 ? activeCount + " ACTIVE" : "PAUSED",
             activeCount > 0 ? 0xFF55FF88 : 0xFFFF6666

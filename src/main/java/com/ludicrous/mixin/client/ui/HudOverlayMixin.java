@@ -43,11 +43,13 @@ public final class HudOverlayMixin {
             accentColor = 0xFFFF6666;
         } else {
             LudicrousRuntimeMetrics.Snapshot snap = LudicrousBootstrap.metrics().snapshot();
-            text = "Ludicrous [%s] • LM-Skip: %.0f%% (%d) • Dbg-Skip: %d".formatted(
+            text = "Ludicrous [%s] • E:%d BE:%d P:%d • Holo:%d • LM:%.0f%%".formatted(
                 LudicrousBootstrap.effectivePreset().displayName(),
-                snap.lightmapSkipPercent(),
-                snap.skippedLightmapUpdates(),
-                snap.skippedIdleDebugDispatches()
+                snap.culledEntities(),
+                snap.culledBlockEntities(),
+                snap.culledParticles(),
+                snap.cachedHologramDraws(),
+                snap.lightmapSkipPercent()
             );
             accentColor = 0xFF34D8C5;
         }
