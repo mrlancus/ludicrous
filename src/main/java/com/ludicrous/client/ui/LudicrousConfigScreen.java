@@ -305,19 +305,28 @@ public final class LudicrousConfigScreen extends Screen {
         );
 
         listWidget.addInfoCard(
-            "Live Culling & Hypixel Telemetry",
-            "Culled E: " + metrics.culledEntities()
-                + "  •  BE/Signs: " + metrics.culledBlockEntities()
-                + "  •  Particles: " + metrics.culledParticles()
-                + "  •  Holograms/Stands: " + metrics.cachedHologramDraws(),
-            "M3 LIVE",
+            "Live Culling, Batching & Hypixel Telemetry",
+            "Culled E:" + metrics.culledEntities()
+                + " BE:" + metrics.culledBlockEntities()
+                + " P:" + metrics.culledParticles()
+                + "  •  Text/Holo:" + (metrics.batchedTextDraws() + metrics.cachedHologramDraws())
+                + "  •  Static BE:" + metrics.staticBlockEntityFastPaths(),
+            "M3-M4 LIVE",
+            0xFF55FF88
+        );
+
+        listWidget.addInfoCard(
+            "Singleplayer & Server Engine Telemetry",
+            "Idle Hopper Skips: " + metrics.skippedIdleHopperTicks()
+                + "  •  Random-Tick Bitmask Skips: " + metrics.skippedEmptyRandomTickSections()
+                + "  •  I/O Pool: " + LudicrousBootstrap.effectiveServerIoThreads() + "x2 max",
+            "M5 LIVE",
             0xFF55FF88
         );
 
         listWidget.addInfoCard(
             "Optimization Modules (" + OptimizationModule.values().length + " total)",
-            activeCount + " active now  •  " + upcomingCount + " configured (M4-M5)  •  "
-                + yieldedCount + " auto-yielded  •  " + disabledCount + " off",
+            activeCount + " active now  •  " + yieldedCount + " auto-yielded  •  " + disabledCount + " off",
             activeCount > 0 ? activeCount + " ACTIVE" : "PAUSED",
             activeCount > 0 ? 0xFF55FF88 : 0xFFFF6666
         );

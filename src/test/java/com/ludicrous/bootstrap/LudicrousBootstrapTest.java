@@ -27,7 +27,7 @@ class LudicrousBootstrapTest {
             LudicrousBootstrap.evaluateModuleState(OptimizationModule.BLOCKSTATE_TABLE_DEDUP)
         );
         assertEquals(
-            ModuleRuntimeState.CONFIGURED_UPCOMING,
+            ModuleRuntimeState.ACTIVE,
             LudicrousBootstrap.evaluateModuleState(OptimizationModule.ASYNC_CHUNK_REGION_IO)
         );
 

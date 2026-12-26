@@ -9,7 +9,14 @@
     "common.memory.blockstate.BlockStateDeduplicationMixin",
     "common.memory.alloc.VoxelShapeAllocationMixin",
     "common.math.voxel.VoxelShapeFastCollideMixin",
-    "common.math.trig.MthCompactTrigMixin"
+    "common.math.trig.MthCompactTrigMixin",
+    "server.tick.hopper.BlockEntityChangeTrackerMixin",
+    "server.tick.hopper.HopperStateCacheMixin",
+    "server.tick.randomtick.LevelChunkSectionBitmaskMixin",
+    "server.tick.randomtick.ServerLevelRandomTickMixin",
+    "server.tick.poi.PoiManagerCacheMixin",
+    "server.tick.collision.EntityCollisionBroadPhaseMixin",
+    "server.io.chunk.BoundedIoPoolMixin"
   ],
   "client": [
     "client.tick.lightmap.LightmapCacheMixin",
