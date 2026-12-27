@@ -1,6 +1,7 @@
 package com.ludicrous.mixin.client.render.gui;
 
 import com.ludicrous.bootstrap.LudicrousBootstrap;
+import com.ludicrous.client.render.CachedSidebarRow;
 import com.ludicrous.client.render.ScoreboardVersionView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -46,10 +47,6 @@ public abstract class ScoreboardSidebarCacheMixin {
 
     @Shadow
     public abstract Font getFont();
-
-    @Unique
-    private record CachedSidebarRow(Component name, Component score, int scoreWidth) {
-    }
 
     @Unique
     private Scoreboard ludicrous$cachedScoreboard;
@@ -120,8 +117,8 @@ public abstract class ScoreboardSidebarCacheMixin {
         for (int i = 0; i < rowCount; i++) {
             CachedSidebarRow row = rows[i];
             int rowY = bottomY - (rowCount - i) * 9;
-            graphics.text(font, row.name, leftX, rowY, -1, false);
-            graphics.text(font, row.score, rightX - row.scoreWidth, rowY, -1, false);
+            graphics.text(font, row.name(), leftX, rowY, -1, false);
+            graphics.text(font, row.score(), rightX - row.scoreWidth(), rowY, -1, false);
         }
 
         ci.cancel();

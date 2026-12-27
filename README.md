@@ -2,7 +2,7 @@
 
 A universal (**Client + Singleplayer + Dedicated Server**) Fabric performance mod for **Minecraft `26.2` & `26.3`** (managed via **Stonecutter**) focused on **100% vanilla parity**, **100% Hypixel Watchdog safety**, **Blaze3D-only rendering (zero raw OpenGL calls)**, **zero extra required library mods**, and seamless compatibility with **Sodium**, **Iris**, **Voxy**, and **Mod Menu**.
 
-> **Status:** `v0.2.0-beta.1` (Milestones 0–6 live) on **Minecraft `26.2` & `26.3`**, **Fabric Loader `0.20.1`**, **Java 25**, **`LGPL-3.0-or-later`**.
+> **Status:** `v0.2.0-beta.2` (Milestones 0–6 live) on **Minecraft `26.2` & `26.3`**, **Fabric Loader `0.20.1`**, **Java 25**, **`LGPL-3.0-or-later`**.
 
 ## Highlights (Milestones 0–6)
 

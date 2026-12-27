@@ -4,6 +4,14 @@ All notable changes to **Ludicrous** are documented here in plain language.
 
 ---
 
+## `v0.2.0-beta.2` (`2026-12-27`) — Minecraft `26.2` & `26.3`
+
+### Pre-Test Client Launch Crash Fix
+- **Moved inner helper classes out of `com.ludicrous.mixin.*`:** SpongeMixin blocks loading any nested class or record declared inside the mixin package at client startup (`Illegal classload from mixin package`). Moved `CachedSidebarRow` (from `ScoreboardSidebarCacheMixin`) and `FastFontWidthState` / `WidthSink` (from `FastFontWidthMixin`) into `com.ludicrous.client.render`.
+- **Permanent CI regression guard (`AuditRegressionTest.java`):** Added a JUnit 5 test that scans compiled `com/ludicrous/mixin/` output and fails the build if any `$*.class` file ever enters the mixin package again.
+
+---
+
 ## `v0.2.0-beta.1` (`2026-12-27`) — Minecraft `26.2` & `26.3`
 
 ### Why This Update Exists

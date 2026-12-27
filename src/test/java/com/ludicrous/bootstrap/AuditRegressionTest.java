@@ -105,4 +105,25 @@ class AuditRegressionTest {
         assertEquals(before + 1, after);
         assertEquals(after, LudicrousBootstrap.fontReloadEpoch());
     }
+
+    @Test
+    void noNestedOrInnerClassesExistInsideMixinPackage() throws Exception {
+        // SpongeMixin forbids classloading any auxiliary/nested class from inside the mixin package at runtime.
+        java.net.URL location = LudicrousBootstrap.class.getProtectionDomain().getCodeSource().getLocation();
+        java.nio.file.Path classesRoot = java.nio.file.Path.of(location.toURI());
+        java.nio.file.Path mixinRoot = classesRoot.resolve("com/ludicrous/mixin");
+        if (java.nio.file.Files.isDirectory(mixinRoot)) {
+            java.util.List<String> illegalInnerClasses;
+            try (var stream = java.nio.file.Files.walk(mixinRoot)) {
+                illegalInnerClasses = stream
+                    .filter(p -> p.getFileName().toString().endsWith(".class") && p.getFileName().toString().contains("$"))
+                    .map(p -> classesRoot.relativize(p).toString())
+                    .toList();
+            }
+            assertTrue(
+                illegalInnerClasses.isEmpty(),
+                "Found illegal nested/inner classes inside com.ludicrous.mixin.*: " + illegalInnerClasses
+            );
+        }
+    }
 }
