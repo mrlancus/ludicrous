@@ -55,4 +55,15 @@ class VoxelDdaRaytracerTest {
             6.0, 128.0, solidWallAtX2
         ));
     }
+
+    @Test
+    void occludeTargetVoxelDifferentiatesEntitiesFromBlockEntities() {
+        // Solid block ONLY at target voxel (10, 0, 0), clear air in between
+        VoxelDdaRaytracer.BlockOpacitySampler targetOnly = (bx, by, bz) -> bx == 10 && by == 0 && bz == 0;
+
+        // Block-entity mode (occludeTargetVoxel=false): target block itself is visible
+        assertFalse(VoxelDdaRaytracer.isPointOccluded(0.5, 0.5, 0.5, 10.5, 0.5, 0.5, 64, targetOnly, false));
+        // Entity mode (occludeTargetVoxel=true): a point inside a solid block is occluded
+        assertTrue(VoxelDdaRaytracer.isPointOccluded(0.5, 0.5, 0.5, 10.5, 0.5, 0.5, 64, targetOnly, true));
+    }
 }

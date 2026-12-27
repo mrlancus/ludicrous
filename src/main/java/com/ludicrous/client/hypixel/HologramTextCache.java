@@ -4,6 +4,8 @@ import com.ludicrous.bootstrap.LudicrousBootstrap;
 import com.ludicrous.config.LudicrousConfig;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.contents.KeybindContents;
 import net.minecraft.network.chat.contents.PlainTextContents;
 
 import java.util.LinkedHashMap;
@@ -15,9 +17,9 @@ import java.util.Objects;
  * and Hypixel Skyblock holograms.
  *
  * <p>Skips caching for obfuscated ({@code §k}) animated text (both {@code Style#isObfuscated()}
- * and legacy literal {@code §k} sequences), auto-invalidates on {@link LudicrousBootstrap#fontReloadEpoch()}
- * changes (F3+T / resource pack reload / Force Unicode toggle, Audit C3), and avoids per-call
- * lambda allocations on cache hits (Audit M5).
+ * and legacy literal {@code §k} sequences), dynamic {@link KeybindContents}, and async
+ * {@link FontDescription.PlayerSprite} head icons; auto-invalidates on
+ * {@link LudicrousBootstrap#fontReloadEpoch()} and world changes (Audit C3).
  */
 public final class HologramTextCache {
     public record CacheKey(
@@ -59,7 +61,7 @@ public final class HologramTextCache {
         int backgroundColor
     ) {
         LudicrousConfig cfg = LudicrousBootstrap.config();
-        if (!cfg.general.masterEnabled || !cfg.hypixel.hologramGlyphLayoutCache || font == null || text == null) {
+        if (!LudicrousBootstrap.isMasterEnabled() || !cfg.hypixel.hologramGlyphLayoutCache || font == null || text == null) {
             return null;
         }
 
@@ -78,8 +80,8 @@ public final class HologramTextCache {
             return cached;
         }
 
-        // Only scan for obfuscated (§k) text on cache miss — cached entries are guaranteed non-obfuscated (Audit M5)
-        if (containsObfuscatedStyle(text)) {
+        // Only scan for dynamic/uncacheable content on cache miss — cached entries are guaranteed static
+        if (isUncacheable(text)) {
             return null;
         }
 
@@ -108,7 +110,7 @@ public final class HologramTextCache {
         java.util.function.Supplier<Font.PreparedText> supplier
     ) {
         LudicrousConfig cfg = LudicrousBootstrap.config();
-        if (!cfg.general.masterEnabled || !cfg.hypixel.hologramGlyphLayoutCache) {
+        if (!LudicrousBootstrap.isMasterEnabled() || !cfg.hypixel.hologramGlyphLayoutCache) {
             return supplier.get();
         }
         if (font == null || text == null) {
@@ -130,7 +132,7 @@ public final class HologramTextCache {
             return cached;
         }
 
-        if (containsObfuscatedStyle(text)) {
+        if (isUncacheable(text)) {
             return supplier.get();
         }
 
@@ -149,6 +151,34 @@ public final class HologramTextCache {
 
     public int size() {
         return this.lru.size();
+    }
+
+    /**
+     * Returns {@code true} if the {@link Component} tree contains obfuscated ({@code §k}) text,
+     * dynamic {@link KeybindContents}, or async {@link FontDescription.PlayerSprite} head icons.
+     */
+    public static boolean isUncacheable(Component component) {
+        if (component == null) {
+            return false;
+        }
+        if (component.getStyle().isObfuscated()
+            || component.getStyle().getFont() instanceof FontDescription.PlayerSprite) {
+            return true;
+        }
+        if (component.getContents() instanceof KeybindContents) {
+            return true;
+        }
+        if (component.getContents() instanceof PlainTextContents plain) {
+            if (containsLegacyObfuscatedCode(plain.text())) {
+                return true;
+            }
+        }
+        for (Component sibling : component.getSiblings()) {
+            if (isUncacheable(sibling)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

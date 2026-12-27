@@ -3,6 +3,7 @@ package com.ludicrous.mixin.common.math.voxel;
 import com.ludicrous.bootstrap.LudicrousBootstrap;
 import com.ludicrous.common.math.FastVoxelShapeMath;
 import com.ludicrous.common.math.SingleBoxShapeView;
+import net.minecraft.core.Direction;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -14,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * O(1) zero-allocation single-box intersection fast path inside {@link Shapes#joinIsNotEmpty}
  * for {@link BooleanOp#AND}, bypassing 3 nested capturing lambdas and {@code IndexMerger}
- * allocations on entity-block collision checks. Auto-yields if Lithium is installed.
+ * allocations on entity-block collision checks. Auto-yields if Lithium or Moonrise is installed.
  */
 @Mixin(Shapes.class)
 public final class FastVoxelShapeJoinMixin {
@@ -25,19 +26,24 @@ public final class FastVoxelShapeJoinMixin {
         BooleanOp op,
         CallbackInfoReturnable<Boolean> cir
     ) {
-        if (op != BooleanOp.AND
-            || !LudicrousBootstrap.isMasterEnabled()
-            || !LudicrousBootstrap.config().memory.fastVoxelShapeMath) {
+        if (op != BooleanOp.AND || !LudicrousBootstrap.fastVoxelMathActive) {
             return;
         }
-        if (shapeA instanceof SingleBoxShapeView viewA && shapeB instanceof SingleBoxShapeView viewB) {
-            SingleBoxShapeView.SingleBoxBounds boundsA = viewA.ludicrous$getSingleBoxBounds();
-            if (boundsA != null) {
-                SingleBoxShapeView.SingleBoxBounds boundsB = viewB.ludicrous$getSingleBoxBounds();
-                if (boundsB != null) {
-                    cir.setReturnValue(FastVoxelShapeMath.boxesIntersect(boundsA, boundsB));
-                }
-            }
+        // Preserve exact vanilla parity for shapeA == shapeB (including narrow boxes <= 1e-7 wide!)
+        if (shapeA == shapeB) {
+            cir.setReturnValue(!shapeA.isEmpty());
+            return;
+        }
+        if (shapeA instanceof SingleBoxShapeView viewA
+            && shapeB instanceof SingleBoxShapeView viewB
+            && viewA.ludicrous$isSingleBox()
+            && viewB.ludicrous$isSingleBox()) {
+            cir.setReturnValue(FastVoxelShapeMath.boxesIntersect(
+                shapeA.min(Direction.Axis.X), shapeA.min(Direction.Axis.Y), shapeA.min(Direction.Axis.Z),
+                shapeA.max(Direction.Axis.X), shapeA.max(Direction.Axis.Y), shapeA.max(Direction.Axis.Z),
+                shapeB.min(Direction.Axis.X), shapeB.min(Direction.Axis.Y), shapeB.min(Direction.Axis.Z),
+                shapeB.max(Direction.Axis.X), shapeB.max(Direction.Axis.Y), shapeB.max(Direction.Axis.Z)
+            ));
         }
     }
 }

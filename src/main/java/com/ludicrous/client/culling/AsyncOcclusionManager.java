@@ -9,10 +9,14 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.WallBannerBlock;
 import net.minecraft.world.level.block.entity.BannerBlockEntity;
 import net.minecraft.world.level.block.entity.BeaconBlockEntity;
 import net.minecraft.world.level.block.entity.BellBlockEntity;
@@ -26,7 +30,9 @@ import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SkullBlockEntity;
 import net.minecraft.world.level.block.entity.StructureBlockEntity;
 import net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity;
+import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.AABB;
@@ -119,13 +125,13 @@ public final class AsyncOcclusionManager {
 
     private static volatile CameraSnapshot currentSnapshot = CameraSnapshot.EMPTY;
 
-    // Render-thread-only per-frame state
+    // Render-thread-only per-frame state (pendingClearOnRenderThread is written from any thread)
     private static long frameNowMs = System.currentTimeMillis();
     private static double frameCamX;
     private static double frameCamY;
     private static double frameCamZ;
     private static int activeLevelIdentity;
-    private static boolean pendingClearOnRenderThread;
+    private static volatile boolean pendingClearOnRenderThread;
 
     private AsyncOcclusionManager() {
     }
@@ -150,6 +156,21 @@ public final class AsyncOcclusionManager {
         RESULT_QUEUE.clear();
         PENDING_TASKS.set(0);
         pendingClearOnRenderThread = true;
+    }
+
+    /**
+     * Fallback per-frame refresh for callers (such as {@code ParticleOcclusionMixin}) that may still
+     * run when {@code BlockEntityOcclusionMixin} yielded to EntityCulling.
+     */
+    public static void ensureFrameUpdated(double camX, double camY, double camZ) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null) {
+            return;
+        }
+        int levelId = System.identityHashCode(mc.level);
+        if (activeLevelIdentity != levelId || System.currentTimeMillis() - frameNowMs > 16L) {
+            beginFrame(mc.level, camX, camY, camZ);
+        }
     }
 
     /**
@@ -182,7 +203,8 @@ public final class AsyncOcclusionManager {
         double ddz = camZ - frameCamZ;
         double movedSq = ddx * ddx + ddy * ddy + ddz * ddz;
 
-        if (levelChanged) {
+        CameraSnapshot prev = currentSnapshot;
+        if (levelChanged || prev.levelRef().get() != level) {
             activeLevelIdentity = levelId;
             clearRenderThreadMaps();
             TASK_QUEUE.clear();
@@ -197,9 +219,9 @@ public final class AsyncOcclusionManager {
             RESULT_QUEUE.clear();
             PENDING_TASKS.set(0);
             long gen = GENERATION.incrementAndGet();
-            currentSnapshot = new CameraSnapshot(new WeakReference<>(level), levelId, camX, camY, camZ, gen);
-        } else {
-            long gen = currentSnapshot.generation();
+            currentSnapshot = new CameraSnapshot(prev.levelRef(), levelId, camX, camY, camZ, gen);
+        } else if (movedSq > 0.0) {
+            long gen = prev.generation();
             if (movedSq > 9.0) {
                 // Fast movement (> 3 blocks/frame, e.g., elytra): bump generation so stale in-flight traces drop cleanly
                 gen = GENERATION.incrementAndGet();
@@ -207,7 +229,8 @@ public final class AsyncOcclusionManager {
                 IN_FLIGHT_BLOCK_ENTITIES.clear();
                 IN_FLIGHT_POINTS.clear();
             }
-            currentSnapshot = new CameraSnapshot(new WeakReference<>(level), levelId, camX, camY, camZ, gen);
+            // Reuse existing WeakReference<ClientLevel> instead of allocating a new one every frame
+            currentSnapshot = new CameraSnapshot(prev.levelRef(), levelId, camX, camY, camZ, gen);
         }
 
         frameCamX = camX;
@@ -262,11 +285,11 @@ public final class AsyncOcclusionManager {
     }
 
     public static boolean isEntityOccluded(Entity entity, double camX, double camY, double camZ) {
-        LudicrousConfig cfg = LudicrousBootstrap.config();
-        if (!cfg.general.masterEnabled || !cfg.culling.asyncOcclusionCulling) {
+        if (!LudicrousBootstrap.asyncOcclusionActive || entity == null) {
             return false;
         }
-        if (entity == null || isExemptEntity(entity, camX, camY, camZ, cfg)) {
+        LudicrousConfig cfg = LudicrousBootstrap.config();
+        if (isExemptEntity(entity, camX, camY, camZ, cfg)) {
             return false;
         }
 
@@ -278,13 +301,15 @@ public final class AsyncOcclusionManager {
             return false;
         }
 
+        // Keep horizontal padding tight (0.05) and NEVER expand minY below feet (box.minY),
+        // preventing standing mobs from poking rays into the solid floor block beneath them.
         AABB box = entity.getBoundingBox();
-        double minX = box.minX - 0.25;
-        double minY = box.minY - 0.25;
-        double minZ = box.minZ - 0.25;
-        double maxX = box.maxX + 0.25;
-        double maxY = box.maxY + 0.25;
-        double maxZ = box.maxZ + 0.25;
+        double minX = box.minX - 0.05;
+        double minY = box.minY;
+        double minZ = box.minZ - 0.05;
+        double maxX = box.maxX + 0.05;
+        double maxY = box.maxY + 0.05;
+        double maxZ = box.maxZ + 0.05;
 
         double safeR = cfg.culling.closeSafetyRadius;
         double closestDistSq = VoxelDdaRaytracer.distanceSqToBox(
@@ -322,8 +347,7 @@ public final class AsyncOcclusionManager {
     }
 
     public static boolean isBlockEntityOccluded(BlockEntity blockEntity, Vec3 cameraPos) {
-        LudicrousConfig cfg = LudicrousBootstrap.config();
-        if (!cfg.general.masterEnabled || !cfg.culling.cullBlockEntities || cameraPos == null || blockEntity == null) {
+        if (!LudicrousBootstrap.blockEntityOcclusionActive || cameraPos == null || blockEntity == null) {
             return false;
         }
         if (isExemptBlockEntity(blockEntity)) {
@@ -344,32 +368,37 @@ public final class AsyncOcclusionManager {
         double maxZ = minZ + 1.0;
 
         // Expand occlusion bounds ONLY along the true geometry of multi-block vanilla block entities
-        // (never blindly 3x1x3, which pokes through adjacent solid walls and defeats chest culling!)
         if (blockEntity instanceof ChestBlockEntity) {
             BlockState state = blockEntity.getBlockState();
-            if (state.hasProperty(net.minecraft.world.level.block.ChestBlock.TYPE)
-                && state.getValue(net.minecraft.world.level.block.ChestBlock.TYPE)
-                    != net.minecraft.world.level.block.state.properties.ChestType.SINGLE) {
-                net.minecraft.core.Direction connected = net.minecraft.world.level.block.ChestBlock.getConnectedDirection(state);
+            if (state.hasProperty(ChestBlock.TYPE) && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+                Direction connected = ChestBlock.getConnectedDirection(state);
                 int dx = connected.getStepX();
                 int dz = connected.getStepZ();
                 if (dx < 0) minX += dx; else maxX += dx;
                 if (dz < 0) minZ += dz; else maxZ += dz;
             }
         } else if (blockEntity instanceof BannerBlockEntity) {
-            minY -= 1.0;
-            maxY += 1.0;
+            if (blockEntity.getBlockState().getBlock() instanceof WallBannerBlock) {
+                minY -= 1.0;
+            } else {
+                maxY += 1.0;
+            }
         } else if (blockEntity instanceof EnchantingTableBlockEntity) {
             maxY += 0.85;
         } else if (blockEntity instanceof ShulkerBoxBlockEntity) {
-            minX -= 0.25;
-            minY -= 0.25;
-            minZ -= 0.25;
-            maxX += 0.25;
-            maxY += 0.25;
-            maxZ += 0.25;
+            BlockState state = blockEntity.getBlockState();
+            if (state.hasProperty(ShulkerBoxBlock.FACING)) {
+                Direction dir = state.getValue(ShulkerBoxBlock.FACING);
+                int dx = dir.getStepX();
+                int dy = dir.getStepY();
+                int dz = dir.getStepZ();
+                if (dx < 0) minX -= 0.5; else if (dx > 0) maxX += 0.5;
+                if (dy < 0) minY -= 0.5; else if (dy > 0) maxY += 0.5;
+                if (dz < 0) minZ -= 0.5; else if (dz > 0) maxZ += 0.5;
+            }
         }
 
+        LudicrousConfig cfg = LudicrousBootstrap.config();
         double safeR = cfg.culling.closeSafetyRadius;
         double closestDistSq = VoxelDdaRaytracer.distanceSqToBox(
             cameraPos.x, cameraPos.y, cameraPos.z,
@@ -411,10 +440,10 @@ public final class AsyncOcclusionManager {
      * completely eliminating frame-time p99.5 spikes during dungeon/boss particle storms.
      */
     public static boolean isParticleOccluded(double x, double y, double z, double camX, double camY, double camZ) {
-        LudicrousConfig cfg = LudicrousBootstrap.config();
-        if (!cfg.general.masterEnabled || !cfg.culling.cullParticles) {
+        if (!LudicrousBootstrap.particleOcclusionActive) {
             return false;
         }
+        LudicrousConfig cfg = LudicrousBootstrap.config();
 
         double safeR = Math.max(4.0, cfg.culling.closeSafetyRadius);
         double dx = x - camX;
@@ -479,7 +508,8 @@ public final class AsyncOcclusionManager {
             || blockEntity instanceof TheEndGatewayBlockEntity
             || blockEntity instanceof StructureBlockEntity
             || blockEntity instanceof ConduitBlockEntity
-            || blockEntity instanceof BellBlockEntity) {
+            || blockEntity instanceof BellBlockEntity
+            || blockEntity instanceof PistonMovingBlockEntity) {
             return true;
         }
         // Real conservative vanilla-only allowlist when Create/Flywheel is loaded (Audit M1, M9)
@@ -548,6 +578,9 @@ public final class AsyncOcclusionManager {
     }
 
     private static void enqueuePoint(long key, int bx, int by, int bz) {
+        if (IN_FLIGHT_POINTS.size() > MAX_PENDING_TASKS) {
+            IN_FLIGHT_POINTS.clear();
+        }
         if (!IN_FLIGHT_POINTS.add(key)) {
             return;
         }
@@ -571,11 +604,13 @@ public final class AsyncOcclusionManager {
             try {
                 OcclusionTask task = TASK_QUEUE.poll();
                 if (task == null) {
-                    PENDING_TASKS.set(0);
+                    if (PENDING_TASKS.get() < 0) {
+                        PENDING_TASKS.set(0);
+                    }
                     Thread.sleep(3L);
                     continue;
                 }
-                PENDING_TASKS.decrementAndGet();
+                PENDING_TASKS.updateAndGet(v -> v > 0 ? v - 1 : 0);
 
                 CameraSnapshot snap = currentSnapshot;
                 if (task.generation != snap.generation) {
@@ -597,7 +632,8 @@ public final class AsyncOcclusionManager {
                         snap.camX, snap.camY, snap.camZ,
                         task.minX, task.minY, task.minZ,
                         maxSteps,
-                        (bx, by, bz) -> isOpaqueFullBlockSafe(level, bx, by, bz)
+                        (bx, by, bz) -> isOpaqueFullBlockSafe(level, bx, by, bz),
+                        false
                     );
                 } else {
                     occluded = VoxelDdaRaytracer.isBoxOccluded(
@@ -606,7 +642,8 @@ public final class AsyncOcclusionManager {
                         task.maxX, task.maxY, task.maxZ,
                         cfg.culling.closeSafetyRadius,
                         cfg.culling.occlusionTraceDistance,
-                        (bx, by, bz) -> isOpaqueFullBlockSafe(level, bx, by, bz)
+                        (bx, by, bz) -> isOpaqueFullBlockSafe(level, bx, by, bz),
+                        task.kind == KIND_ENTITY
                     );
                 }
 

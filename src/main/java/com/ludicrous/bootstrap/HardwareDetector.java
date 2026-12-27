@@ -63,7 +63,7 @@ public final class HardwareDetector {
             );
         }
 
-        if (cpuCores <= 4 || maxHeapMb <= 3072) {
+        if (cpuCores <= 4 || maxHeapMb <= 1536) {
             return new HardwareProfile(
                 osFamily, safeOs, safeArch, cpuCores, maxHeapMb, false,
                 PerformancePreset.POTATO_MAC,
@@ -81,13 +81,21 @@ public final class HardwareDetector {
         }
 
         boolean hasShadersOrLod = mods.stream().anyMatch(SHADER_OR_LOD_MOD_IDS::contains);
-        if (hasShadersOrLod || (cpuCores >= 12 && maxHeapMb >= 6144)) {
+        if (hasShadersOrLod || (cpuCores >= 12 && maxHeapMb >= 4096)) {
             return new HardwareProfile(
                 osFamily, safeOs, safeArch, cpuCores, maxHeapMb, false,
                 PerformancePreset.DESKTOP,
                 hasShadersOrLod
                     ? "Shader/LOD companion mod (Iris/Voxy) detected"
                     : "High-core desktop workstation detected (" + cpuCores + " threads)"
+            );
+        }
+
+        if (cpuCores <= 6 && maxHeapMb <= 3072) {
+            return new HardwareProfile(
+                osFamily, safeOs, safeArch, cpuCores, maxHeapMb, false,
+                PerformancePreset.POTATO_MAC,
+                "Compact laptop profile (" + cpuCores + " threads, " + maxHeapMb + " MB heap)"
             );
         }
 

@@ -38,7 +38,7 @@ public final class FastBiomeLookupMixin {
     //? if >=26.3 {
     /*@Inject(method = "getBiome(III)Lnet/minecraft/core/Holder;", at = @At("HEAD"), cancellable = true)
     private void ludicrous$fastGetBiome(int bx, int by, int bz, CallbackInfoReturnable<Holder<Biome>> cir) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().memory.fastWorldgenNoise) {
+        if (!LudicrousBootstrap.fastWorldgenActive) {
             return;
         }
         int bestIdx = FastBiomeLookupMath.selectCornerIndex(this.biomeZoomSeed, bx, by, bz);
@@ -51,7 +51,7 @@ public final class FastBiomeLookupMixin {
     //?} else {
     @Inject(method = "getBiome", at = @At("HEAD"), cancellable = true)
     private void ludicrous$fastGetBiome(BlockPos pos, CallbackInfoReturnable<Holder<Biome>> cir) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().memory.fastWorldgenNoise) {
+        if (!LudicrousBootstrap.fastWorldgenActive) {
             return;
         }
         int bx = pos.getX();

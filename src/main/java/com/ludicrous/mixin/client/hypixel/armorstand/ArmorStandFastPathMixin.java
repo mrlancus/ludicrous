@@ -44,7 +44,11 @@ public abstract class ArmorStandFastPathMixin
         CallbackInfo ci
     ) {
         LudicrousConfig cfg = LudicrousBootstrap.config();
-        if (!cfg.general.masterEnabled || !cfg.hypixel.armorStandHologramFastPath || state == null) {
+        if (!LudicrousBootstrap.isMasterEnabled() || !cfg.hypixel.armorStandHologramFastPath || state == null) {
+            return;
+        }
+        // Vanilla ArmorStandRenderer registers exactly 4 layers; bail out if a mod added custom layers
+        if (this.layers.size() > 4) {
             return;
         }
         if (!ludicrous$isPureInvisibleHologram(state)) {

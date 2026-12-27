@@ -84,7 +84,7 @@ public enum OptimizationModule {
         OptimizationSide.COMMON,
         2,
         true,
-        false,
+        true,
         "Hot-Path Allocation Cuts",
         "Removes avoidable short-lived object allocations inside render, tick, and world access loops.",
         "Replaces temporary BlockPos/AABB/array allocations in profiled hot paths to shrink GC pause spikes.",
@@ -99,7 +99,7 @@ public enum OptimizationModule {
         true,
         false,
         "Fast VoxelShape Math",
-        "Short-circuits single-AABB collision, intersection joins, and face-occlusion queries.",
+        "Zero-allocation single-AABB collision and intersection joins.",
         "Produces bit-for-bit identical collision results to vanilla while skipping general multi-box loops and lambdas.",
         "Faster entity movement, lighting checks, and terrain collision."
     ),
@@ -109,12 +109,12 @@ public enum OptimizationModule {
         OptimizationCategory.MEMORY_MATH,
         OptimizationSide.COMMON,
         2,
-        true,
         false,
+        true,
         "Compact Trig & Math Fast Paths",
-        "Uses compact cache-friendly lookup tables for hot trigonometric math where vanilla parity holds.",
-        "Keeps hot sin/cos lookups compact and L1-friendly with strict vanilla-parity tolerance verification.",
-        "Small, steady CPU gain across client and server."
+        "Reserved for a future cache-friendly trig replacement (vanilla 26.2 Mth.sin is already an 11-byte inline array load).",
+        "Disabled after bytecode audit confirmed vanilla Mth.sin inlines faster than a runtime mixin wrapper.",
+        "No overhead on vanilla Mth.sin/cos."
     ),
 
     // --- Milestone 3: Async Occlusion, Overdraw & Hypixel Skyblock ---
@@ -284,12 +284,12 @@ public enum OptimizationModule {
         OptimizationCategory.SERVER_ENGINE,
         OptimizationSide.SERVER,
         5,
-        true,
+        false,
         false,
         "Hopper & Inventory State Caching",
-        "Tracks inventory mutations to skip scanning idle full or empty hoppers every tick.",
-        "100% vanilla item transfer order and timing; dormant on remote multiplayer servers.",
-        "Big MSPT drop in redstone storage and farm worlds."
+        "Deferred: vanilla 26.2 hoppers already short-circuit cleanly without extra tracking overhead.",
+        "Temporarily disabled pending a true zero-overhead comparator/inventory subscription design.",
+        "No runtime cost while deferred."
     ),
     RANDOM_TICK_SECTION_BITMASKS(
         "server.tick.random_tick_bitmask",
@@ -297,12 +297,12 @@ public enum OptimizationModule {
         OptimizationCategory.SERVER_ENGINE,
         OptimizationSide.SERVER,
         5,
-        true,
+        false,
         false,
         "Random-Tick Section Bitmasks",
-        "Lazily tracks randomly ticking positions per chunk section to skip non-ticking samples in O(1).",
-        "Preserves exact vanilla random-tick probabilities and RNG sequence with zero chunk-load scan cost.",
-        "Lower server & singleplayer tick time across loaded chunks."
+        "Deferred: vanilla 26.2 section random-tick checks are already faster than per-chunk bitmask scans.",
+        "Disabled to avoid net-slower chunk section rebuilds and extra memory overhead.",
+        "No runtime cost while deferred."
     ),
     POI_LOOKUP_CACHE(
         "server.tick.poi_cache",
@@ -310,12 +310,12 @@ public enum OptimizationModule {
         OptimizationCategory.SERVER_ENGINE,
         OptimizationSide.SERVER,
         5,
-        true,
+        false,
         false,
         "POI Lookup Caching",
-        "Accelerates villager, portal, and bee Point-of-Interest spatial queries with primitive maps.",
-        "Invalidates deterministically on block/section/chunk POI updates for exact vanilla parity.",
-        "Cuts villager trading hall and portal lookup spikes."
+        "Deferred: vanilla PoiManager queries run rarely and full-cache clears hurt busy worlds.",
+        "Disabled until a per-chunk generational spatial index can beat vanilla reliably.",
+        "No runtime cost while deferred."
     ),
     CHUNK_SLICE_COLLISION_BROADPHASE(
         "server.tick.collision_broadphase",
@@ -430,7 +430,7 @@ public enum OptimizationModule {
         OptimizationSide.COMMON,
         6,
         true,
-        false,
+        true,
         "Fast Branchless VarInt Encoding",
         "Uses O(1) leading-zero byte-length lookup and batched multi-byte Netty writes for VarInts.",
         "100% identical wire bytes and packet framing; safe on Hypixel Watchdog and dedicated servers.",

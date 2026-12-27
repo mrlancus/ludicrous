@@ -37,50 +37,56 @@ public final class PaintingBackfaceMixin {
         CallbackInfo ci
     ) {
         LudicrousConfig cfg = LudicrousBootstrap.config();
-        if (!cfg.general.masterEnabled || !cfg.culling.cullItemFrameBackfaces) {
+        if (!LudicrousBootstrap.isMasterEnabled() || !cfg.culling.cullItemFrameBackfaces) {
             return;
         }
-        if (state == null || cameraState == null || cameraState.pos == null || state.appearsGlowing() || state.direction == null) {
+        if (state == null || cameraState == null || cameraState.pos == null
+            || state.appearsGlowing() || state.direction == null || state.nameTag != null) {
             return;
         }
         if (!FaceCullingMath.isViewedFromBehind(
             state.x, state.y, state.z,
             state.direction,
-            cameraState.pos.x, cameraState.pos.y, cameraState.pos.z
+            cameraState.pos.x, cameraState.pos.y, cameraState.pos.z,
+            0.25
         )) {
             return;
         }
 
-        // Only cull when the backing wall behind the painting center (and corners for multi-block paintings) is opaque solid (Audit H5)
+        // Only cull when EVERY backing block behind the painting is opaque solid (prevents culling
+        // paintings covering secret doorways / openings in the middle of multi-block paintings).
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null) {
             return;
         }
         Direction dir = state.direction;
-        int supportX = Mth.floor(state.x - dir.getStepX() * 0.5);
-        int supportY = Mth.floor(state.y - dir.getStepY() * 0.5);
-        int supportZ = Mth.floor(state.z - dir.getStepZ() * 0.5);
-        if (!AsyncOcclusionManager.isOpaqueFullBlockSafe(mc.level, supportX, supportY, supportZ)) {
-            return;
-        }
-        // Conservative check for multi-block paintings (>1x1): verify both extreme corners behind the painting
-        if (state.variant != null && (state.variant.width() > 1 || state.variant.height() > 1)) {
-            double halfW = state.variant.width() * 0.5 - 0.1;
-            double halfH = state.variant.height() * 0.5 - 0.1;
+        int width = state.variant != null ? Math.max(1, state.variant.width()) : 1;
+        int height = state.variant != null ? Math.max(1, state.variant.height()) : 1;
+        double backX = state.x - dir.getStepX() * 0.5;
+        double backZ = state.z - dir.getStepZ() * 0.5;
+
+        if (width == 1 && height == 1) {
+            if (!AsyncOcclusionManager.isOpaqueFullBlockSafe(
+                mc.level, Mth.floor(backX), Mth.floor(state.y), Mth.floor(backZ)
+            )) {
+                return;
+            }
+        } else {
             Direction right = dir.getCounterClockWise();
             int rx = right.getStepX();
             int rz = right.getStepZ();
-            int bx1 = Mth.floor(state.x - dir.getStepX() * 0.5 + rx * halfW);
-            int bz1 = Mth.floor(state.z - dir.getStepZ() * 0.5 + rz * halfW);
-            int bx2 = Mth.floor(state.x - dir.getStepX() * 0.5 - rx * halfW);
-            int bz2 = Mth.floor(state.z - dir.getStepZ() * 0.5 - rz * halfW);
-            int byLow = Mth.floor(state.y - halfH);
-            int byHigh = Mth.floor(state.y + halfH);
-            if (!AsyncOcclusionManager.isOpaqueFullBlockSafe(mc.level, bx1, byLow, bz1)
-                || !AsyncOcclusionManager.isOpaqueFullBlockSafe(mc.level, bx2, byLow, bz2)
-                || !AsyncOcclusionManager.isOpaqueFullBlockSafe(mc.level, bx1, byHigh, bz1)
-                || !AsyncOcclusionManager.isOpaqueFullBlockSafe(mc.level, bx2, byHigh, bz2)) {
-                return;
+            double startW = -width * 0.5 + 0.5;
+            double startH = -height * 0.5 + 0.5;
+            for (int w = 0; w < width; w++) {
+                double offsetW = startW + w;
+                int bx = Mth.floor(backX + rx * offsetW);
+                int bz = Mth.floor(backZ + rz * offsetW);
+                for (int h = 0; h < height; h++) {
+                    int by = Mth.floor(state.y + startH + h);
+                    if (!AsyncOcclusionManager.isOpaqueFullBlockSafe(mc.level, bx, by, bz)) {
+                        return;
+                    }
+                }
             }
         }
         LudicrousBootstrap.metrics().recordCulledEntity();

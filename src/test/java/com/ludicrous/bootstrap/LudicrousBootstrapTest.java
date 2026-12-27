@@ -20,7 +20,7 @@ class LudicrousBootstrapTest {
         );
         assertEquals(
             ModuleRuntimeState.YIELDED_TO_MOD,
-            LudicrousBootstrap.evaluateModuleState(OptimizationModule.HOPPER_INVENTORY_CACHING)
+            LudicrousBootstrap.evaluateModuleState(OptimizationModule.FAST_VOXEL_SHAPE_MATH)
         );
         assertEquals(
             ModuleRuntimeState.ACTIVE,

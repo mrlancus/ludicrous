@@ -107,6 +107,7 @@ public final class CompatMatrix {
             List.of("lithium"),
             "Lithium",
             List.of(
+                OptimizationModule.HOT_PATH_ALLOCATION_CUTS,
                 OptimizationModule.FAST_VOXEL_SHAPE_MATH,
                 OptimizationModule.COMPACT_TRIG_LOOKUP,
                 OptimizationModule.HOPPER_INVENTORY_CACHING,
@@ -119,6 +120,20 @@ public final class CompatMatrix {
             List.of("ferritecore", "ferrite-core"),
             "FerriteCore",
             List.of(OptimizationModule.BLOCKSTATE_TABLE_DEDUP)
+        ),
+        new YieldRule(
+            List.of("modernfix"),
+            "ModernFix",
+            List.of(OptimizationModule.BLOCKSTATE_TABLE_DEDUP)
+        ),
+        new YieldRule(
+            List.of("moonrise"),
+            "Moonrise",
+            List.of(
+                OptimizationModule.FAST_LIGHT_ENGINE,
+                OptimizationModule.FAST_VOXEL_SHAPE_MATH,
+                OptimizationModule.POI_LOOKUP_CACHE
+            )
         ),
         new YieldRule(
             List.of("immediatelyfast", "immediately-fast"),

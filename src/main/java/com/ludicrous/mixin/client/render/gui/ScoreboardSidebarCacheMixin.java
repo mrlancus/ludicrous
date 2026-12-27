@@ -1,6 +1,7 @@
 package com.ludicrous.mixin.client.render.gui;
 
 import com.ludicrous.bootstrap.LudicrousBootstrap;
+import com.ludicrous.client.LudicrousClient;
 import com.ludicrous.client.render.CachedSidebarRow;
 import com.ludicrous.client.render.ScoreboardVersionView;
 import net.minecraft.client.Minecraft;
@@ -65,13 +66,18 @@ public abstract class ScoreboardSidebarCacheMixin {
     @Unique
     private CachedSidebarRow[] ludicrous$cachedRows = new CachedSidebarRow[0];
 
+    @Inject(method = "<init>", at = @At("TAIL"))
+    private void ludicrous$registerSidebarWorldClearHook(Minecraft minecraft, CallbackInfo ci) {
+        LudicrousClient.registerWorldCacheClearHook(this::ludicrous$clearSidebarCache);
+    }
+
     @Inject(method = "displayScoreboardSidebar", at = @At("HEAD"), cancellable = true)
     private void ludicrous$renderCachedScoreboardSidebar(
         GuiGraphicsExtractor graphics,
         Objective objective,
         CallbackInfo ci
     ) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().render.guiTextAndFontCache) {
+        if (!LudicrousBootstrap.guiTextCacheActive) {
             return;
         }
         Scoreboard scoreboard = objective.getScoreboard();
@@ -173,11 +179,17 @@ public abstract class ScoreboardSidebarCacheMixin {
         this.ludicrous$cachedRows = rows;
     }
 
-    @Inject(method = "onDisconnected", at = @At("TAIL"))
-    private void ludicrous$clearSidebarCacheOnDisconnect(CallbackInfo ci) {
+    @Unique
+    private void ludicrous$clearSidebarCache() {
         this.ludicrous$cachedScoreboard = null;
         this.ludicrous$cachedObjective = null;
         this.ludicrous$cachedScoreboardVersion = Integer.MIN_VALUE;
+        this.ludicrous$cachedTitle = null;
         this.ludicrous$cachedRows = new CachedSidebarRow[0];
+    }
+
+    @Inject(method = "onDisconnected", at = @At("TAIL"))
+    private void ludicrous$clearSidebarCacheOnDisconnect(CallbackInfo ci) {
+        ludicrous$clearSidebarCache();
     }
 }

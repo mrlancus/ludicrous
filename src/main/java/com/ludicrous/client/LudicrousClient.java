@@ -117,22 +117,20 @@ public final class LudicrousClient implements ClientModInitializer {
      * refreshes chunk visuals for leaf-face culling, and displays a crisp action-bar status message.
      */
     public static void toggleMasterLive() {
-        LudicrousConfig updated = LudicrousBootstrap.config().copy();
-        updated.general.masterEnabled = !updated.general.masterEnabled;
-        LudicrousBootstrap.saveUpdatedConfig(updated);
+        boolean nowActive = LudicrousBootstrap.toggleLivePause();
         clearAllClientCaches();
         reloadWorldChunksIfLoaded();
 
         Minecraft mc = Minecraft.getInstance();
         if (mc != null && mc.gui != null && mc.gui.hud != null) {
-            Component msg = updated.general.masterEnabled
+            Component msg = nowActive
                 ? Component.literal("Ludicrous: ON ")
                     .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
                     .append(Component.literal("[" + LudicrousBootstrap.effectivePreset().displayName() + "]")
                         .withStyle(ChatFormatting.GREEN))
                 : Component.literal("Ludicrous: PAUSED ")
                     .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
-                    .append(Component.literal("(Live A/B Baseline Mode)")
+                    .append(Component.literal("(Live A/B Baseline Mode — Session Only)")
                         .withStyle(ChatFormatting.GRAY));
             mc.gui.hud.setOverlayMessage(msg, false);
         }

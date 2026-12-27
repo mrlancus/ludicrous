@@ -28,7 +28,23 @@ public final class LudicrousBootstrap {
     private static volatile LudicrousConfig config;
     private static volatile Path configPath;
     private static volatile boolean masterEnabled = true;
+    private static volatile boolean liveBenchmarkPaused;
     private static volatile boolean createOrFlywheelLoaded;
+
+    // Flat single-load hot-path flags (reduces millions/sec mixin checks from 2 volatile loads + 2 derefs to 1 load)
+    public static volatile boolean fastLightActive = true;
+    public static volatile boolean fastVoxelMathActive = true;
+    public static volatile boolean fastWorldgenActive = true;
+    public static volatile boolean fastVarIntActive = true;
+    public static volatile boolean entityCollisionBroadPhaseActive = true;
+    public static volatile boolean guiTextCacheActive = true;
+    public static volatile boolean entityShadowFastPathActive = true;
+    public static volatile boolean environmentBiomeCacheActive = true;
+    public static volatile boolean frustumCullBlockEntitiesActive = true;
+    public static volatile boolean asyncOcclusionActive = true;
+    public static volatile boolean blockEntityOcclusionActive = true;
+    public static volatile boolean particleOcclusionActive = true;
+
     private static final AtomicInteger FONT_RELOAD_EPOCH = new AtomicInteger(0);
     private static final LudicrousRuntimeMetrics METRICS = new LudicrousRuntimeMetrics();
     private static final Object INIT_LOCK = new Object();
@@ -78,12 +94,30 @@ public final class LudicrousBootstrap {
             compatReport = report;
             createOrFlywheelLoaded = report.isCreateOrFlywheelLoaded();
             configPath = targetConfigPath;
-            config = loadedConfig;
+            liveBenchmarkPaused = false;
             masterEnabled = loadedConfig.general.masterEnabled;
+            refreshHotFlags(loadedConfig);
+            config = loadedConfig;
             initialized = true;
 
             logStartupBanner();
         }
+    }
+
+    private static void refreshHotFlags(LudicrousConfig cfg) {
+        boolean on = cfg != null && cfg.general.masterEnabled && !liveBenchmarkPaused;
+        fastLightActive = on && cfg.memory.fastLightEngine;
+        fastVoxelMathActive = on && cfg.memory.fastVoxelShapeMath;
+        fastWorldgenActive = on && cfg.memory.fastWorldgenNoise;
+        fastVarIntActive = on && cfg.server.fastNetworkVarInt;
+        entityCollisionBroadPhaseActive = on && cfg.server.chunkSliceCollisionBroadPhase;
+        guiTextCacheActive = on && cfg.render.guiTextAndFontCache;
+        entityShadowFastPathActive = on && cfg.render.entityShadowFastPath;
+        environmentBiomeCacheActive = on && cfg.tick.environmentBiomeCache;
+        frustumCullBlockEntitiesActive = on && cfg.culling.frustumCullBlockEntities;
+        asyncOcclusionActive = on && cfg.culling.asyncOcclusionCulling;
+        blockEntityOcclusionActive = on && cfg.culling.cullBlockEntities;
+        particleOcclusionActive = on && cfg.culling.cullParticles;
     }
 
     public static boolean isInitialized() {
@@ -91,7 +125,32 @@ public final class LudicrousBootstrap {
     }
 
     public static boolean isMasterEnabled() {
-        return masterEnabled;
+        return masterEnabled && !liveBenchmarkPaused;
+    }
+
+    public static boolean isLiveBenchmarkPaused() {
+        return liveBenchmarkPaused;
+    }
+
+    /**
+     * Ephemeral in-memory live A/B pause toggle (used by F9). Never writes {@code masterEnabled=false}
+     * to disk so startup-only mixins stay loaded on the next launch.
+     */
+    public static boolean toggleLivePause() {
+        synchronized (INIT_LOCK) {
+            ensureInitialized();
+            if (!masterEnabled) {
+                // If user disabled Master in Mod Menu, F9 re-enables it cleanly
+                LudicrousConfig updated = config.copy();
+                updated.general.masterEnabled = true;
+                liveBenchmarkPaused = false;
+                saveUpdatedConfig(updated);
+                return true;
+            }
+            liveBenchmarkPaused = !liveBenchmarkPaused;
+            refreshHotFlags(config);
+            return !liveBenchmarkPaused;
+        }
     }
 
     public static boolean isCreateOrFlywheelLoaded() {
@@ -160,19 +219,24 @@ public final class LudicrousBootstrap {
     public static int effectiveServerIoThreads() {
         LudicrousConfig cfg = config();
         int explicit = cfg.server.serverIoThreads;
-        return explicit > 0 ? explicit : hardwareProfile().recommendedServerIoThreads();
+        int base = explicit > 0 ? explicit : hardwareProfile().recommendedServerIoThreads();
+        return Math.min(16, Math.max(4, base));
     }
 
     public static void saveUpdatedConfig(LudicrousConfig updated) {
         synchronized (INIT_LOCK) {
             ensureInitialized();
             updated.sanitize();
-            config = updated;
             masterEnabled = updated.general.masterEnabled;
+            if (masterEnabled) {
+                liveBenchmarkPaused = false;
+            }
+            refreshHotFlags(updated);
+            config = updated;
             updated.save(configPath);
             LudicrousConstants.LOGGER.info(
                 "Saved Ludicrous config (master={} | preset={} -> effective={})",
-                masterEnabled ? "ON" : "OFF",
+                isMasterEnabled() ? "ON" : "OFF",
                 updated.general.preset,
                 effectivePreset()
             );

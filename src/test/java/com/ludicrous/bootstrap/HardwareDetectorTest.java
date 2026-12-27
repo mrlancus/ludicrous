@@ -39,6 +39,13 @@ class HardwareDetectorTest {
     }
 
     @Test
+    void doesNotMisclassifyHighCoreDesktopWithDefault2GbHeapAsPotatoMac() {
+        HardwareProfile profile = HardwareDetector.detect("Windows 11", "amd64", 8, 2048, false, Set.of("sodium"));
+        assertNotEquals(PerformancePreset.POTATO_MAC, profile.recommendedPreset());
+        assertEquals(PerformancePreset.BALANCED, profile.recommendedPreset());
+    }
+
+    @Test
     void detectsDedicatedServerSeparately() {
         HardwareProfile profile = HardwareDetector.detect("Linux", "amd64", 8, 8192, true, Set.of());
         assertTrue(profile.isDedicatedServer());

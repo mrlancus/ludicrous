@@ -8,7 +8,9 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Extends Minecraft 26.2's particle frustum check in {@link QuadParticleGroup#extractRenderState}
@@ -17,6 +19,14 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  */
 @Mixin(QuadParticleGroup.class)
 public final class ParticleOcclusionMixin {
+    @Inject(method = "extractRenderState", at = @At("HEAD"))
+    private void ludicrous$ensureOcclusionFrame(Frustum frustum, Camera camera, float partialTick, CallbackInfo ci) {
+        if (LudicrousBootstrap.particleOcclusionActive && camera != null) {
+            Vec3 camPos = camera.position();
+            AsyncOcclusionManager.ensureFrameUpdated(camPos.x, camPos.y, camPos.z);
+        }
+    }
+
     @Redirect(
         method = "extractRenderState",
         at = @At(
@@ -36,7 +46,7 @@ public final class ParticleOcclusionMixin {
         if (!frustum.pointInFrustum(x, y, z)) {
             return false;
         }
-        if (camera != null) {
+        if (LudicrousBootstrap.particleOcclusionActive && camera != null) {
             Vec3 camPos = camera.position();
             if (AsyncOcclusionManager.isParticleOccluded(x, y, z, camPos.x, camPos.y, camPos.z)) {
                 LudicrousBootstrap.metrics().recordCulledParticle();

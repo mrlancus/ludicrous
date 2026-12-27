@@ -1,6 +1,7 @@
 package com.ludicrous.mixin.client.hypixel.hologram;
 
 //? if <26.3 {
+import com.ludicrous.client.LudicrousClient;
 import com.ludicrous.client.hypixel.HologramTextCache;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.feature.NameTagFeatureRenderer;
@@ -20,6 +21,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public final class HologramTextCacheMixin {
     @Unique
     private static final HologramTextCache LUDICROUS_CACHE = new HologramTextCache(1024);
+
+    static {
+        LudicrousClient.registerFontCacheClearHook(LUDICROUS_CACHE::clear);
+        LudicrousClient.registerWorldCacheClearHook(LUDICROUS_CACHE::clear);
+    }
 
     @Inject(method = "prepareText", at = @At("HEAD"), cancellable = true)
     private static void ludicrous$getCachedPreparedText(

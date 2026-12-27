@@ -34,7 +34,7 @@ public final class DebugScreenOverlayMixin {
         }
 
         try {
-            if (!cfg.general.masterEnabled) {
+            if (!LudicrousBootstrap.isMasterEnabled()) {
                 lines.add("[Ludicrous] PAUSED (Master Switch OFF)");
                 return;
             }

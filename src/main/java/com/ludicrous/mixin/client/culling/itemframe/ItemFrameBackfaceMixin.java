@@ -37,16 +37,20 @@ public final class ItemFrameBackfaceMixin {
         CallbackInfo ci
     ) {
         LudicrousConfig cfg = LudicrousBootstrap.config();
-        if (!cfg.general.masterEnabled || !cfg.culling.cullItemFrameBackfaces) {
+        if (!LudicrousBootstrap.isMasterEnabled() || !cfg.culling.cullItemFrameBackfaces) {
             return;
         }
-        if (state == null || cameraState == null || cameraState.pos == null || state.appearsGlowing() || state.direction == null) {
+        if (state == null || cameraState == null || cameraState.pos == null
+            || state.appearsGlowing() || state.direction == null || state.nameTag != null) {
             return;
         }
+        // Held 3D items protrude further from the mounting plane than empty frames or flat maps
+        double margin = (!state.item.isEmpty() && state.mapId == null) ? 0.45 : 0.20;
         if (!FaceCullingMath.isViewedFromBehind(
             state.x, state.y, state.z,
             state.direction,
-            cameraState.pos.x, cameraState.pos.y, cameraState.pos.z
+            cameraState.pos.x, cameraState.pos.y, cameraState.pos.z,
+            margin
         )) {
             return;
         }
@@ -60,9 +64,33 @@ public final class ItemFrameBackfaceMixin {
         int supportX = Mth.floor(state.x - dir.getStepX() * 0.5);
         int supportY = Mth.floor(state.y - dir.getStepY() * 0.5);
         int supportZ = Mth.floor(state.z - dir.getStepZ() * 0.5);
-        if (AsyncOcclusionManager.isOpaqueFullBlockSafe(mc.level, supportX, supportY, supportZ)) {
-            LudicrousBootstrap.metrics().recordCulledEntity();
-            ci.cancel();
+        if (!AsyncOcclusionManager.isOpaqueFullBlockSafe(mc.level, supportX, supportY, supportZ)) {
+            return;
         }
+        // On 1-block pillars, a camera positioned past the side edge can see protruding 3D frame/item edges;
+        // verify the adjacent backing block in the camera's lateral direction is also opaque.
+        double dxCam = cameraState.pos.x - state.x;
+        double dyCam = cameraState.pos.y - state.y;
+        double dzCam = cameraState.pos.z - state.z;
+        if (dir.getAxis() != Direction.Axis.X && Math.abs(dxCam) > 0.5) {
+            int adjX = supportX + (dxCam > 0.0 ? 1 : -1);
+            if (!AsyncOcclusionManager.isOpaqueFullBlockSafe(mc.level, adjX, supportY, supportZ)) {
+                return;
+            }
+        }
+        if (dir.getAxis() != Direction.Axis.Z && Math.abs(dzCam) > 0.5) {
+            int adjZ = supportZ + (dzCam > 0.0 ? 1 : -1);
+            if (!AsyncOcclusionManager.isOpaqueFullBlockSafe(mc.level, supportX, supportY, adjZ)) {
+                return;
+            }
+        }
+        if (dir.getAxis() != Direction.Axis.Y && Math.abs(dyCam) > 0.5) {
+            int adjY = supportY + (dyCam > 0.0 ? 1 : -1);
+            if (!AsyncOcclusionManager.isOpaqueFullBlockSafe(mc.level, supportX, adjY, supportZ)) {
+                return;
+            }
+        }
+        LudicrousBootstrap.metrics().recordCulledEntity();
+        ci.cancel();
     }
 }

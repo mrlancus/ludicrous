@@ -45,12 +45,10 @@ public abstract class EntityShadowAndLightFastPathMixin<T extends Entity, S exte
     }
 
     @Unique
-    private static final ThreadLocal<BlockPos.MutableBlockPos> LUDICROUS_PROBE_POS =
-        ThreadLocal.withInitial(BlockPos.MutableBlockPos::new);
+    private final BlockPos.MutableBlockPos ludicrous$probePos = new BlockPos.MutableBlockPos();
 
     @Unique
-    private static final ThreadLocal<BlockPos.MutableBlockPos> LUDICROUS_SHADOW_POS =
-        ThreadLocal.withInitial(BlockPos.MutableBlockPos::new);
+    private final BlockPos.MutableBlockPos ludicrous$shadowPos = new BlockPos.MutableBlockPos();
 
     @Inject(method = "getPackedLightCoords", at = @At("HEAD"), cancellable = true)
     private void ludicrous$zeroAllocPackedLightCoords(
@@ -58,11 +56,11 @@ public abstract class EntityShadowAndLightFastPathMixin<T extends Entity, S exte
         float partialTick,
         CallbackInfoReturnable<Integer> cir
     ) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().render.entityShadowFastPath) {
+        if (!LudicrousBootstrap.entityShadowFastPathActive) {
             return;
         }
         Vec3 probe = entity.getLightProbePosition(partialTick);
-        BlockPos.MutableBlockPos mutable = LUDICROUS_PROBE_POS.get();
+        BlockPos.MutableBlockPos mutable = this.ludicrous$probePos;
         mutable.set(Mth.floor(probe.x), Mth.floor(probe.y), Mth.floor(probe.z));
         cir.setReturnValue(LightCoordsUtil.pack(
             this.getBlockLightLevel(entity, mutable),
@@ -77,7 +75,7 @@ public abstract class EntityShadowAndLightFastPathMixin<T extends Entity, S exte
         Level level,
         CallbackInfo ci
     ) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().render.entityShadowFastPath) {
+        if (!LudicrousBootstrap.entityShadowFastPathActive) {
             return;
         }
 
@@ -116,7 +114,7 @@ public abstract class EntityShadowAndLightFastPathMixin<T extends Entity, S exte
         int minY = Mth.floor(state.y - maxDrop);
         int maxY = Mth.floor(state.y);
 
-        BlockPos.MutableBlockPos pos = LUDICROUS_SHADOW_POS.get();
+        BlockPos.MutableBlockPos pos = this.ludicrous$shadowPos;
         int lastChunkX = Integer.MIN_VALUE;
         int lastChunkZ = Integer.MIN_VALUE;
         ChunkAccess cachedChunk = null;
@@ -126,8 +124,7 @@ public abstract class EntityShadowAndLightFastPathMixin<T extends Entity, S exte
             for (int x = minX; x <= maxX; x++) {
                 int cx = x >> 4;
                 if (cx != lastChunkX || cz != lastChunkZ) {
-                    pos.set(x, 0, z);
-                    cachedChunk = level.getChunk(pos);
+                    cachedChunk = level.getChunk(cx, cz);
                     lastChunkX = cx;
                     lastChunkZ = cz;
                 }

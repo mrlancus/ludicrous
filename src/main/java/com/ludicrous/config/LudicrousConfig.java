@@ -262,6 +262,10 @@ public final class LudicrousConfig {
      */
     public void applyPreset(PerformancePreset selectedPreset, PerformancePreset autoRecommended) {
         PerformancePreset safeSelected = selectedPreset == null ? PerformancePreset.AUTO : selectedPreset;
+        if (safeSelected == PerformancePreset.CUSTOM) {
+            this.general.preset = PerformancePreset.CUSTOM;
+            return;
+        }
         PerformancePreset effective = resolveEffectivePreset(safeSelected, autoRecommended);
         this.general.preset = safeSelected;
 
@@ -540,16 +544,25 @@ public final class LudicrousConfig {
                 fresh.save(configFile);
                 return fresh;
             }
-            boolean migratingSchema = loaded.schemaVersion < CURRENT_SCHEMA_VERSION;
+            boolean migratingFromV1 = loaded.schemaVersion < CURRENT_SCHEMA_VERSION;
             loaded.sanitize();
-            if (loaded.general.preset == PerformancePreset.AUTO) {
-                if (migratingSchema) {
-                    loaded.applyPreset(PerformancePreset.AUTO, autoRecommended);
-                    loaded.save(configFile);
-                } else {
-                    // Preserve manual JSON edits made while preset was AUTO (Audit L11)
-                    loaded.syncPresetAfterManualEdit(autoRecommended);
-                }
+            if (migratingFromV1) {
+                // Populate ONLY newly added v2 fields from the active preset so v1 ULTRA_SAFE stays safe
+                // and existing v1 manual edits are never wiped!
+                LudicrousConfig template = createForPreset(
+                    loaded.general.preset == PerformancePreset.CUSTOM ? PerformancePreset.BALANCED : loaded.general.preset,
+                    autoRecommended
+                );
+                loaded.tick.environmentBiomeCache = template.tick.environmentBiomeCache;
+                loaded.memory.fastLightEngine = template.memory.fastLightEngine;
+                loaded.memory.fastWorldgenNoise = template.memory.fastWorldgenNoise;
+                loaded.culling.frustumCullBlockEntities = template.culling.frustumCullBlockEntities;
+                loaded.render.guiTextAndFontCache = template.render.guiTextAndFontCache;
+                loaded.render.entityShadowFastPath = template.render.entityShadowFastPath;
+                loaded.server.fastNetworkVarInt = template.server.fastNetworkVarInt;
+                loaded.save(configFile);
+            } else if (loaded.general.preset != PerformancePreset.CUSTOM) {
+                loaded.syncPresetAfterManualEdit(autoRecommended);
             }
             return loaded;
         } catch (IOException | JsonParseException e) {
@@ -563,15 +576,18 @@ public final class LudicrousConfig {
         }
     }
 
-    public void save(Path configFile) {
+    public synchronized void save(Path configFile) {
         Objects.requireNonNull(configFile, "configFile");
         sanitize();
+        Path tmp = null;
         try {
             Path parent = configFile.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            Path tmp = configFile.resolveSibling(configFile.getFileName() + ".tmp");
+            tmp = parent != null
+                ? Files.createTempFile(parent, "ludicrous-", ".json.tmp")
+                : Files.createTempFile("ludicrous-", ".json.tmp");
             try (Writer writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
                 GSON.toJson(this, writer);
             }
@@ -581,6 +597,12 @@ public final class LudicrousConfig {
                 Files.move(tmp, configFile, StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException e) {
+            if (tmp != null) {
+                try {
+                    Files.deleteIfExists(tmp);
+                } catch (IOException ignored) {
+                }
+            }
             LudicrousConstants.LOGGER.error("Failed to save Ludicrous config to {}", configFile, e);
         }
     }

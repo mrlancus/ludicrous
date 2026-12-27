@@ -3,10 +3,12 @@ package com.ludicrous.common.lighting;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
+import java.util.Arrays;
+
 /**
- * Zero-allocation per-thread direct-mapped identity cache for {@link Shapes#faceShapeOccludes}.
- * Eliminates repeated {@code joinUnoptimized} + {@code joinIsNotEmpty} allocations during chunk
- * lighting around slabs, stairs, fences, and non-full blocks with 100% vanilla parity.
+ * Zero-allocation symmetric direct-mapped identity cache for {@link Shapes#faceShapeOccludes}.
+ * Owned directly by each {@code LightEngine} instance (zero {@code ThreadLocal.get()} overhead and
+ * automatically garbage-collected when worlds/light engines unload).
  */
 public final class FaceOcclusionCache {
     private static final int SIZE = 256;
@@ -15,14 +17,17 @@ public final class FaceOcclusionCache {
     private static final byte FALSE = 1;
     private static final byte TRUE = 2;
 
-    private static final ThreadLocal<FaceOcclusionCache> LOCAL =
+    private static final ThreadLocal<FaceOcclusionCache> TEST_LOCAL =
         ThreadLocal.withInitial(FaceOcclusionCache::new);
 
     private final VoxelShape[] keysA = new VoxelShape[SIZE];
     private final VoxelShape[] keysB = new VoxelShape[SIZE];
     private final byte[] values = new byte[SIZE];
 
-    public static boolean faceShapeOccludesCached(VoxelShape a, VoxelShape b) {
+    /**
+     * Instance fast path used by {@code FastLightEngineMixin} (zero {@code ThreadLocal} overhead).
+     */
+    public boolean occludes(VoxelShape a, VoxelShape b) {
         VoxelShape fullBlock = Shapes.block();
         if (a == fullBlock || b == fullBlock) {
             return true;
@@ -30,11 +35,19 @@ public final class FaceOcclusionCache {
         if (a.isEmpty() && b.isEmpty()) {
             return false;
         }
-        return LOCAL.get().getOrCompute(a, b);
-    }
-
-    private boolean getOrCompute(VoxelShape a, VoxelShape b) {
-        int hash = System.identityHashCode(a) * 31 ^ System.identityHashCode(b);
+        int hA = System.identityHashCode(a);
+        int hB = System.identityHashCode(b);
+        // Shapes.faceShapeOccludes is symmetric (BooleanOp.OR is commutative): canonicalize order
+        // so (a, b) and (b, a) share a single cache slot, doubling effective cache capacity!
+        if (hA > hB) {
+            VoxelShape tmpS = a;
+            a = b;
+            b = tmpS;
+            int tmpH = hA;
+            hA = hB;
+            hB = tmpH;
+        }
+        int hash = hA * 31 ^ hB;
         int idx = (hash ^ (hash >>> 8)) & MASK;
         byte cached = this.values[idx];
         if (cached != EMPTY && this.keysA[idx] == a && this.keysB[idx] == b) {
@@ -45,5 +58,18 @@ public final class FaceOcclusionCache {
         this.keysB[idx] = b;
         this.values[idx] = result ? TRUE : FALSE;
         return result;
+    }
+
+    public void clear() {
+        Arrays.fill(this.keysA, null);
+        Arrays.fill(this.keysB, null);
+        Arrays.fill(this.values, EMPTY);
+    }
+
+    /**
+     * Static convenience helper for parity tests and benchmarks.
+     */
+    public static boolean faceShapeOccludesCached(VoxelShape a, VoxelShape b) {
+        return TEST_LOCAL.get().occludes(a, b);
     }
 }

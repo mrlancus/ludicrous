@@ -509,6 +509,7 @@ public final class LudicrousConfigScreen extends Screen {
                 workingConfig.tick.unfocusedFpsLimit = val;
                 if (workingConfig.tick.minimizedFpsLimit > val) {
                     workingConfig.tick.minimizedFpsLimit = val;
+                    rebuildUiPreservingScroll(true);
                 }
             },
             v -> Component.literal(v + " FPS")

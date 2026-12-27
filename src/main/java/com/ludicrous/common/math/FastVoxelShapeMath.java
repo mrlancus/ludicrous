@@ -29,16 +29,28 @@ public final class FastVoxelShapeMath {
     }
 
     /**
-     * Exact vanilla-equivalent {@code Shapes.joinIsNotEmpty(a, b, BooleanOp.AND)} for two
-     * single-cell axis-aligned boxes. Eliminates nested lambdas and {@code IndexMerger} allocations.
+     * Zero-allocation exact vanilla-equivalent {@code Shapes.joinIsNotEmpty(a, b, BooleanOp.AND)}
+     * for two distinct single-cell axis-aligned boxes.
      */
+    public static boolean boxesIntersect(
+        double aMinX, double aMinY, double aMinZ,
+        double aMaxX, double aMaxY, double aMaxZ,
+        double bMinX, double bMinY, double bMinZ,
+        double bMaxX, double bMaxY, double bMaxZ
+    ) {
+        return aMaxX - EPSILON > bMinX && bMaxX - EPSILON > aMinX
+            && aMaxY - EPSILON > bMinY && bMaxY - EPSILON > aMinY
+            && aMaxZ - EPSILON > bMinZ && bMaxZ - EPSILON > aMinZ;
+    }
+
     public static boolean boxesIntersect(
         SingleBoxShapeView.SingleBoxBounds a,
         SingleBoxShapeView.SingleBoxBounds b
     ) {
-        return a.maxX() - EPSILON > b.minX() && b.maxX() - EPSILON > a.minX()
-            && a.maxY() - EPSILON > b.minY() && b.maxY() - EPSILON > a.minY()
-            && a.maxZ() - EPSILON > b.minZ() && b.maxZ() - EPSILON > a.minZ();
+        return boxesIntersect(
+            a.minX(), a.minY(), a.minZ(), a.maxX(), a.maxY(), a.maxZ(),
+            b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ()
+        );
     }
 
     /**
@@ -56,24 +68,27 @@ public final class FastVoxelShapeMath {
             return 0.0;
         }
 
+        // Exact vanilla findIndex boundary semantics:
+        // findIndex(coord) returns -1 iff coord < shapeMin, 0 iff shapeMin <= coord < shapeMax, 1 iff coord >= shapeMax.
+        // Therefore cross-axis skips iff (max - 1e-7 < shapeMin) || (min + 1e-7 >= shapeMax).
         return switch (axis) {
             case X -> {
-                if (entityBox.maxY - EPSILON <= minY || entityBox.minY + EPSILON >= maxY
-                    || entityBox.maxZ - EPSILON <= minZ || entityBox.minZ + EPSILON >= maxZ) {
+                if (entityBox.maxY - EPSILON < minY || entityBox.minY + EPSILON >= maxY
+                    || entityBox.maxZ - EPSILON < minZ || entityBox.minZ + EPSILON >= maxZ) {
                     yield maxDist;
                 }
                 yield clampAxisMovement(minX, maxX, entityBox.minX, entityBox.maxX, maxDist);
             }
             case Y -> {
-                if (entityBox.maxX - EPSILON <= minX || entityBox.minX + EPSILON >= maxX
-                    || entityBox.maxZ - EPSILON <= minZ || entityBox.minZ + EPSILON >= maxZ) {
+                if (entityBox.maxX - EPSILON < minX || entityBox.minX + EPSILON >= maxX
+                    || entityBox.maxZ - EPSILON < minZ || entityBox.minZ + EPSILON >= maxZ) {
                     yield maxDist;
                 }
                 yield clampAxisMovement(minY, maxY, entityBox.minY, entityBox.maxY, maxDist);
             }
             case Z -> {
-                if (entityBox.maxX - EPSILON <= minX || entityBox.minX + EPSILON >= maxX
-                    || entityBox.maxY - EPSILON <= minY || entityBox.minY + EPSILON >= maxY) {
+                if (entityBox.maxX - EPSILON < minX || entityBox.minX + EPSILON >= maxX
+                    || entityBox.maxY - EPSILON < minY || entityBox.minY + EPSILON >= maxY) {
                     yield maxDist;
                 }
                 yield clampAxisMovement(minZ, maxZ, entityBox.minZ, entityBox.maxZ, maxDist);
@@ -88,13 +103,15 @@ public final class FastVoxelShapeMath {
         double entityMax,
         double maxDist
     ) {
-        // Strict inequality matches vanilla VoxelShape#collideX findIndex(axis, entityMax - 1e-7) + 1 (Audit M11)
+        // Exact vanilla VoxelShape#collideX findIndex boundary semantics:
+        // positive: findIndex(entityMax - 1e-7) + 1 <= 0  <=>  entityMax - 1e-7 < shapeMin
+        // negative: findIndex(entityMin + 1e-7) - 1 >= 0  <=>  entityMin + 1e-7 >= shapeMax
         if (maxDist > 0.0 && entityMax - EPSILON < shapeMin) {
             double gap = shapeMin - entityMax;
             if (gap >= -EPSILON) {
                 return Math.min(maxDist, gap);
             }
-        } else if (maxDist < 0.0 && entityMin + EPSILON > shapeMax) {
+        } else if (maxDist < 0.0 && entityMin + EPSILON >= shapeMax) {
             double gap = shapeMax - entityMin;
             if (gap <= EPSILON) {
                 return Math.max(maxDist, gap);

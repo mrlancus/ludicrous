@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -32,6 +33,8 @@ public final class HudOverlayMixin {
     @Unique
     private int ludicrous$cachedAccentColor = 0xFF34D8C5;
     @Unique
+    private int ludicrous$cachedBorderColor = 0x5534D8C5;
+    @Unique
     private boolean ludicrous$lastMasterState = true;
     @Unique
     private int ludicrous$lastFontEpoch = -1;
@@ -48,14 +51,16 @@ public final class HudOverlayMixin {
         }
 
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.gui == null || mc.gui.hud.isHidden() || mc.getDebugOverlay().showDebugScreen()) {
+        if (mc == null || mc.gui == null || mc.gui.hud.isHidden()
+            || mc.gui.screen() instanceof LevelLoadingScreen
+            || mc.getDebugOverlay().showDebugScreen()) {
             return;
         }
 
         Font font = mc.font;
         long now = System.currentTimeMillis();
         int fontEpoch = LudicrousBootstrap.fontReloadEpoch();
-        boolean master = cfg.general.masterEnabled;
+        boolean master = LudicrousBootstrap.isMasterEnabled();
         if (now - this.ludicrous$lastPillUpdateMs >= LUDICROUS_PILL_REFRESH_MS
             || master != this.ludicrous$lastMasterState
             || fontEpoch != this.ludicrous$lastFontEpoch
@@ -70,6 +75,7 @@ public final class HudOverlayMixin {
                     : "";
                 this.ludicrous$cachedPillText = "Ludicrous [PAUSED] • " + fps + " FPS" + keyHint;
                 this.ludicrous$cachedAccentColor = 0xFFFFAA44;
+                this.ludicrous$cachedBorderColor = 0x55FFAA44;
             } else {
                 LudicrousRuntimeMetrics.Snapshot snap = LudicrousBootstrap.metrics().snapshot();
                 this.ludicrous$cachedPillText = "Ludicrous [%s] • %d FPS • E:%d BE:%d P:%d • Txt:%d • LM:%.0f%%".formatted(
@@ -82,6 +88,7 @@ public final class HudOverlayMixin {
                     snap.lightmapSkipPercent()
                 );
                 this.ludicrous$cachedAccentColor = 0xFF34D8C5;
+                this.ludicrous$cachedBorderColor = 0x5534D8C5;
             }
             this.ludicrous$cachedPillWidth = font.width(this.ludicrous$cachedPillText);
         }
@@ -95,7 +102,7 @@ public final class HudOverlayMixin {
 
         graphics.fill(x, y, x + w, y + h, 0xAA0D141C);
         graphics.fill(x, y, x + 2, y + h, this.ludicrous$cachedAccentColor);
-        graphics.outline(x, y, w, h, 0x5534D8C5);
+        graphics.outline(x, y, w, h, this.ludicrous$cachedBorderColor);
         graphics.text(font, this.ludicrous$cachedPillText, x + padX + 2, y + padY, 0xFFF2F6FA);
     }
 }

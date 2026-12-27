@@ -8,6 +8,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -19,6 +20,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(OptionsScreen.class)
 public abstract class OptionsScreenShortcutMixin extends Screen {
+    @Unique
+    private Button ludicrous$optionsButton;
+
     protected OptionsScreenShortcutMixin(Component title) {
         super(title);
     }
@@ -26,6 +30,7 @@ public abstract class OptionsScreenShortcutMixin extends Screen {
     @Inject(method = "init", at = @At("TAIL"))
     private void ludicrous$addStandaloneOptionsButton(CallbackInfo ci) {
         if (FabricLoader.getInstance().isModLoaded("modmenu")) {
+            this.ludicrous$optionsButton = null;
             return;
         }
         Button btn = Button.builder(
@@ -39,6 +44,13 @@ public abstract class OptionsScreenShortcutMixin extends Screen {
             .bounds(Math.max(6, this.width - 88), 6, 82, 20)
             .tooltip(Tooltip.create(Component.translatable("screen.ludicrous.options_tooltip")))
             .build();
-        this.addRenderableWidget(btn);
+        this.ludicrous$optionsButton = this.addRenderableWidget(btn);
+    }
+
+    @Inject(method = "repositionElements", at = @At("TAIL"))
+    private void ludicrous$repositionStandaloneOptionsButton(CallbackInfo ci) {
+        if (this.ludicrous$optionsButton != null) {
+            this.ludicrous$optionsButton.setPosition(Math.max(6, this.width - 88), 6);
+        }
     }
 }

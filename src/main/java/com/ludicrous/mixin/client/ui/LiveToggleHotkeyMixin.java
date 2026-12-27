@@ -33,7 +33,9 @@ public final class LiveToggleHotkeyMixin {
         if (action != InputConstants.PRESS || event == null || (event.modifiers() & LUDICROUS_ACTIVE_MODIFIER_MASK) != 0) {
             return;
         }
-        if (this.minecraft == null || this.minecraft.level == null
+        if (this.minecraft == null || this.minecraft.getWindow() == null
+            || window != this.minecraft.getWindow().handle()
+            || this.minecraft.level == null
             || this.minecraft.gui == null || this.minecraft.gui.screen() != null) {
             return;
         }

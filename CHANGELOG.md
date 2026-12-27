@@ -4,6 +4,48 @@ All notable changes to **Ludicrous** are documented here in plain language.
 
 ---
 
+## `v0.2.0-beta.4` (`2026-12-27`) — Minecraft `26.2` & `26.3`
+
+### Full Line-by-Line Audit Against Vanilla `26.2` & `26.3` (Every Mixin Checked)
+After Run 2 MacBook testing (`95 / 38 / 37` Singleplayer, `111 / 41 / 36` Hypixel Island — `p50 / p98 / p99.5`), we checked every single mixin in the mod line-by-line against decompiled Minecraft `26.2` and `26.3` bytecode. This release removes 9 mixins that were actually slower than vanilla (or had broken assumptions) and fixes real visual, parity, memory, and performance bugs across the remaining 42 mixins (`41` on `26.3`).
+
+### Removed Net-Slower / Broken Mixins (9 Removed)
+- **Removed `MthCompactTrigMixin`:** Vanilla `26.2` already uses a fast 64 KB lookup table (`Mth.sin`), so intercepting every `Mth.sin`/`cos` call with a Mixin + config check was slower than vanilla.
+- **Removed `FastBlockCollisionsMixin`:** Calling `getBlockState` inside a Mixin before vanilla's own chunk lookup did the same work twice per block.
+- **Removed `HopperStateCacheMixin`, `BlockEntityChangeTrackerMixin`, `BaseContainerChangeTrackerMixin`:** Tracking extra version counters on every inventory change + re-checking 5 slots added overhead without beating vanilla `26.2`'s hopper checks.
+- **Removed `LevelChunkSectionBitmaskMixin` & `ServerLevelRandomTickMixin`:** Scanning sections to build per-section random-tick bitmasks was heavier than vanilla's direct tick check and used extra memory.
+- **Removed `PoiManagerCacheMixin`:** Clearing the entire POI cache on every chunk update was net-slower in busy worlds than vanilla's lookup.
+- **Removed `StaticChestFastPathMixin`:** Intercepting chest rendering added more branch checks than it saved.
+
+### Vanilla Parity & Visual Bug Fixes
+- **Restored missing Nether, Pale Garden, Lush Caves, and underwater ambient particles (`ClientAnimateTickFastPathMixin.java`):** Our fast path previously exited early on air and out-of-bounds positions before running Minecraft `26.2`'s `EnvironmentAttributes.AMBIENT_PARTICLES` loop, hiding 100% of ambient biome particles. Now matches vanilla exactly while still skipping inert solid block ticks.
+- **Fixed custom fonts colliding and player-head icons freezing in text caches (`StyleHasher.java`, `GuiTextPrepareCache.java`, `PreparedTextBatchCache.java`, `HologramTextCache.java`):** Vanilla `Style#hashCode()` omits the font (`FontDescription`) and allocates an `Object[10]` + 5 boxed `Boolean`s on every call. Replaced with a zero-allocation `StyleHasher` that includes custom fonts and automatically skips caching obfuscated (`§k`) text, async `PlayerSprite` head icons, dynamic `KeybindContents`, and hoverable `includeEmpty=true` chat tooltips (which could otherwise pin `HoverEvent` `ItemStack`s in memory).
+- **Fixed entities standing on solid floors not being occluded (`VoxelDdaRaytracer.java`, `AsyncOcclusionManager.java`):** Entity occlusion boxes previously extended `0.25` blocks below the mob's feet into the solid floor, and reaching the target block returned "visible" before checking opacity. Entity boxes now keep `minY` flush with feet (tight `0.05` horizontal margin) and treat opaque target voxels as occluded for entities while keeping block entities self-visible.
+- **Fixed multi-block block-entity bounds & moving pistons (`AsyncOcclusionManager.java`, `BlockEntityFrustumCullingMixin.java`):** Wall banners now expand downward (`-1`) and standing banners upward (`+1`) instead of both ways; shulker boxes only expand `0.5` along their actual facing direction; `PistonMovingBlockEntity` is now exempt from culling so moving piston blocks never flicker.
+- **Fixed item frame & painting back-face edge cases (`ItemFrameBackfaceMixin.java`, `PaintingBackfaceMixin.java`):** Named frames/paintings are no longer culled, multi-block paintings check every backing block in their full width×height grid (so secret doorways behind paintings stay visible), and 1-block pillars check the adjacent backing block so 3D items sticking out around a corner don't pop out.
+- **Fixed `BlockStateDeduplicator` singleton identity & startup map leak (`BlockStateDeduplicator.java`, `LudicrousMod.java`):** Strictly preserves `Shapes.block()` and `Shapes.empty()` singleton references without mutating vanilla occlusion arrays in place, verifies vanilla's 4-field `BlockStateBase.Cache` layout before deduplicating, and frees temporary startup intern maps once loading finishes.
+- **Fixed exact-boundary collision math (`FastVoxelShapeMath.java`, `VoxelShapeFastCollideMixin.java`, `FastVoxelShapeJoinMixin.java`, `VoxelShapeAllocationMixin.java`):** Fixed `<=`/`>=` boundary parity at exact `1e-7` epsilon offsets, narrow-box `shapeA == shapeB` parity, empty-shape identity on zero move, and eliminated per-shape heap allocations on throwaway moved shapes.
+- **Fixed modded armor-stand layers (`ArmorStandFastPathMixin.java`):** Bails out automatically if another mod adds extra render layers beyond vanilla's 4.
+- **Fixed lightmap cache not updating after `F3+T` shader reloads (`LightmapCacheMixin.java`):** Automatically invalidates whenever resource packs or shaders reload.
+
+### Performance, Concurrency & Memory Leak Fixes
+- **Fixed dead idle debug-renderer skip (`DebugRendererSkipMixin.java`):** Minecraft `26.2` unconditionally adds `ChunkCullingDebugRenderer` to `renderers`, so `renderers.isEmpty()` was always `false` and the skip never ran. Now skips cleanly whenever only the idle `ChunkCullingDebugRenderer` is present with chunk debug overlays off and no captured frustum.
+- **Fixed lighting cache hashing & ThreadLocal overhead (`FastDataLayerStorageMapMixin.java`, `FastLightEngineMixin.java`, `FaceOcclusionCache.java`):** Replaced broken XOR section hashing with a collision-free 4×4×4 3D slot index, stopped caching `null` layers, moved `FaceOcclusionCache` from a `ThreadLocal` onto each `LightEngine` instance (so it frees with the world), and added symmetric face canonicalization.
+- **Moved biome Gaussian short-circuit before vanilla's 3 per-tick allocations (`GaussianBiomeSamplerCacheMixin.java`):** Now runs immediately after `SpatialAttributeInterpolator#clear()` (skipping `Vec3.scale` and 2 lambda allocations) and checks 15 points (center + 6 face centers + 8 corners) instead of 9 so thin rivers cannot slip through.
+- **Converted 3D world text cache to zero-allocation 2-way arrays & wired world/font clear hooks (`PreparedTextBatchCache.java`, `GuiTextPrepareCache.java`, `TextFeatureBatchCacheMixin.java`, `HologramTextCacheMixin.java`, `ScoreboardSidebarCacheMixin.java`):** Both 2D HUD and 3D world text caches now use zero-allocation 2-way set-associative primitive arrays, and all text/hologram/scoreboard caches clear on world switches so old worlds/scoreboards are never pinned in RAM.
+- **Eliminated per-sign and per-entity allocations (`SignBackfaceCullingMixin.java`, `EntityShadowAndLightFastPathMixin.java`, `FastVarIntMixin.java`, `AsyncOcclusionManager.java`):** Computes wall-sign center inline (zero `AABB`/`Vec3` allocation), replaces `ThreadLocal` with per-renderer `MutableBlockPos` + direct `level.getChunk(cx, cz)`, switches `FastVarIntMixin` to `@Overwrite` (zero `CallbackInfoReturnable` or `Integer` boxing), and reuses `WeakReference<ClientLevel>` across frames.
+- **Replaced nested config lookups on hot paths with flat `volatile boolean` flags (`LudicrousBootstrap.java`):** Hot-path mixins now read a single `volatile boolean` instead of chasing `LudicrousBootstrap.config().section.flag`.
+- **Fixed concurrency races (`FastFontWidthState.java`, `FastPerlinNoiseMixin.java`, `FastBiomeLookupMixin.java`, `AsyncOcclusionManager.java`):** Swapped non-volatile font arrays for a `volatile` snapshot, published unpacked Perlin/biome tables with `volatile`, made `pendingClearOnRenderThread` `volatile`, fixed the `PENDING_TASKS` counter race, and refreshed occlusion frame state from `ParticleOcclusionMixin` even when EntityCulling is installed.
+
+### Config, Live `F9` Toggle & UI Fixes
+- **Made `F9` live pause truly temporary (`LudicrousBootstrap.java`, `LudicrousClient.java`, + all 12 runtime mixins):** Pressing `F9` pauses every live optimization in memory without writing `masterEnabled = false` to `ludicrous.json`, so quitting while paused never leaves the mod permanently disabled next launch.
+- **Fixed `v1 -> v2` config migration (`LudicrousConfig.java`):** Migrating from v1 now only initializes newly added v2 fields from the active preset instead of wiping manual v1 edits or enabling culling under `ULTRA_SAFE`, and `save()` is synchronized with unique temp files.
+- **Fixed default `-Xmx2G` desktop detection (`HardwareDetector.java`):** High-core Windows/Linux desktops running with default 2 GB heap are no longer misclassified into the `Intel Mac` (`POTATO_MAC`) preset.
+- **Expanded auto-compatibility matrix (`CompatMatrix.java`):** Added automatic yielding for `ModernFix`, `Moonrise`, and Lithium's allocation cuts, and fixed `SkullRenderTypeCacheMixin`'s `public static` method visibility.
+- **Polished UI & controls (`OptionsScreenShortcutMixin.java`, `HudOverlayMixin.java`, `LiveToggleHotkeyMixin.java`, `LudicrousConfigScreen.java`, `BoundedIoExecutorFactory.java`):** Standalone Options button repositions cleanly on window resize, HUD pill hides during world loading and tints amber when paused, `F9` checks the main window handle, linked unfocused/minimized FPS sliders visually stay in sync, and disk I/O pools stay cleanly bounded in `[4..16]` threads.
+
+---
+
 ## `v0.2.0-beta.3` (`2026-12-27`) — Minecraft `26.2` & `26.3`
 
 ### Critical Regression Fixes Found by Run 2 MacBook Test (`111 / 41 / 36` on Hypixel)

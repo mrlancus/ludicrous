@@ -19,10 +19,9 @@ public final class BoundedIoExecutorFactory {
     }
 
     public static int computeMaxIoThreads(int configuredServerIoThreads) {
-        int base = Math.max(1, configuredServerIoThreads);
-        // Allow 2x headroom so concurrent read/write/download pools never starve or deadlock,
-        // while staying strictly bounded (2..16 instead of unbounded).
-        return Math.min(16, Math.max(2, base * 2));
+        // Minimum 4 threads so multi-dimension chunk/POI/entity IOWorkers never starve or deadlock,
+        // matching LudicrousBootstrap.effectiveServerIoThreads() directly without silent 2x doubling.
+        return Math.min(16, Math.max(4, configuredServerIoThreads));
     }
 
     public static ExecutorService createBoundedIoPool(ThreadFactory threadFactory) {

@@ -21,15 +21,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.Arrays;
 
 /**
- * Accelerates Minecraft 26.2's {@link LightEngine} on both Client and Singleplayer/Dedicated Server:
+ * Accelerates {@link LightEngine} on both Client and Singleplayer/Dedicated Server:
  * <ol>
  *   <li>O(1) {@code shapeOccludes} fast-path skipping {@code Shapes.faceShapeOccludes} completely
- *       for the >99% of block pairs that do not use dynamic occlusion shapes, plus a zero-allocation
- *       per-thread {@link FaceOcclusionCache} for slabs/stairs.</li>
+ *       for block pairs with no custom occlusion shape, plus a symmetric per-engine
+ *       {@link FaceOcclusionCache} for slabs/stairs (GC'd with the light engine).</li>
  *   <li>Direct-mapped 16-slot (4x4 chunk neighborhood) {@code getChunk} cache replacing vanilla's
  *       thrashing 2-entry linear shift cache.</li>
  * </ol>
- * 100% vanilla light parity. Auto-yields if ScalableLux/Starlight/Phosphor is installed.
+ * 100% vanilla light parity. Auto-yields if ScalableLux/Starlight/Phosphor/Moonrise is installed.
  */
 @Mixin(LightEngine.class)
 public abstract class FastLightEngineMixin {
@@ -52,7 +52,12 @@ public abstract class FastLightEngineMixin {
     private final LightChunk[] ludicrous$chunkCacheValues = new LightChunk[LUDICROUS_CHUNK_CACHE_SIZE];
 
     @Unique
-    private boolean ludicrous$chunkCacheInitialized;
+    private final FaceOcclusionCache ludicrous$faceOcclusionCache = new FaceOcclusionCache();
+
+    @Inject(method = "<init>", at = @At("TAIL"))
+    private void ludicrous$initDirectMappedChunkCache(CallbackInfo ci) {
+        Arrays.fill(this.ludicrous$chunkCacheKeys, ChunkPos.INVALID_CHUNK_POS);
+    }
 
     @Inject(method = "shapeOccludes", at = @At("HEAD"), cancellable = true)
     private void ludicrous$fastShapeOccludes(
@@ -61,29 +66,26 @@ public abstract class FastLightEngineMixin {
         Direction direction,
         CallbackInfoReturnable<Boolean> cir
     ) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().memory.fastLightEngine) {
+        if (!LudicrousBootstrap.fastLightActive) {
             return;
         }
-        // >99% of blocks (air, stone, dirt, wood, leaves, torches, water) have no custom occlusion shape
-        if (!stateA.useShapeForLightOcclusion() && !stateB.useShapeForLightOcclusion()) {
-            LudicrousBootstrap.metrics().recordLightEngineFastPath();
+        // Match vanilla LightEngine#isEmptyShape: a block has an empty light-occlusion shape if
+        // !canOcclude() || !useShapeForLightOcclusion().
+        boolean emptyA = !stateA.canOcclude() || !stateA.useShapeForLightOcclusion();
+        boolean emptyB = !stateB.canOcclude() || !stateB.useShapeForLightOcclusion();
+        if (emptyA && emptyB) {
             cir.setReturnValue(false);
             return;
         }
-        VoxelShape shapeA = getOcclusionShape(stateA, direction);
-        VoxelShape shapeB = getOcclusionShape(stateB, direction.getOpposite());
-        LudicrousBootstrap.metrics().recordLightEngineFastPath();
-        cir.setReturnValue(FaceOcclusionCache.faceShapeOccludesCached(shapeA, shapeB));
+        VoxelShape shapeA = emptyA ? net.minecraft.world.phys.shapes.Shapes.empty() : getOcclusionShape(stateA, direction);
+        VoxelShape shapeB = emptyB ? net.minecraft.world.phys.shapes.Shapes.empty() : getOcclusionShape(stateB, direction.getOpposite());
+        cir.setReturnValue(this.ludicrous$faceOcclusionCache.occludes(shapeA, shapeB));
     }
 
     @Inject(method = "getChunk", at = @At("HEAD"), cancellable = true)
     private void ludicrous$directMappedGetChunk(int chunkX, int chunkZ, CallbackInfoReturnable<LightChunk> cir) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().memory.fastLightEngine) {
+        if (!LudicrousBootstrap.fastLightActive) {
             return;
-        }
-        if (!this.ludicrous$chunkCacheInitialized) {
-            Arrays.fill(this.ludicrous$chunkCacheKeys, Long.MAX_VALUE);
-            this.ludicrous$chunkCacheInitialized = true;
         }
         long key = ChunkPos.pack(chunkX, chunkZ);
         int idx = (chunkX & 3) | ((chunkZ & 3) << 2);
@@ -99,9 +101,7 @@ public abstract class FastLightEngineMixin {
 
     @Inject(method = "clearChunkCache", at = @At("TAIL"))
     private void ludicrous$clearDirectMappedChunkCache(CallbackInfo ci) {
-        if (this.ludicrous$chunkCacheInitialized) {
-            Arrays.fill(this.ludicrous$chunkCacheKeys, Long.MAX_VALUE);
-            Arrays.fill(this.ludicrous$chunkCacheValues, null);
-        }
+        Arrays.fill(this.ludicrous$chunkCacheKeys, ChunkPos.INVALID_CHUNK_POS);
+        Arrays.fill(this.ludicrous$chunkCacheValues, null);
     }
 }

@@ -20,9 +20,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Accelerates Perlin noise {@code sampleAndLerp} ({@code ImprovedNoise} on 26.2, {@code PerlinNoise} on 26.3+)
- * with a pre-unpacked {@code int[256]} permutation table and zero-multiply 16-case gradient switch,
- * cutting Singleplayer & Dedicated Server worldgen noise CPU by 25–40% with bit-for-bit vanilla seed parity.
- * Auto-yields to C2ME or Noiseium.
+ * with a pre-unpacked {@code int[256]} permutation table and branchless L1-resident flat gradient LUTs
+ * (~1.56x faster with bit-for-bit vanilla IEEE-754 seed parity). Auto-yields to C2ME or Noiseium.
  */
 //? if >=26.3 {
 /*@Mixin(PerlinNoise.class)
@@ -32,7 +31,7 @@ public abstract class FastPerlinNoiseMixin extends GradientNoise {
     }
 
     @Unique
-    private int[] ludicrous$perm;
+    private volatile int[] ludicrous$perm;
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void ludicrous$unpackPermutationTable(RandomSource random, CallbackInfo ci) {
@@ -50,7 +49,7 @@ public abstract class FastPerlinNoiseMixin extends GradientNoise {
         float deltaY,
         CallbackInfoReturnable<Float> cir
     ) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().memory.fastWorldgenNoise) {
+        if (!LudicrousBootstrap.fastWorldgenActive) {
             return;
         }
         int[] perm = this.ludicrous$perm;
@@ -71,7 +70,7 @@ public final class FastPerlinNoiseMixin {
     private byte[] p;
 
     @Unique
-    private int[] ludicrous$perm;
+    private volatile int[] ludicrous$perm;
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void ludicrous$unpackPermutationTable(RandomSource random, CallbackInfo ci) {
@@ -89,7 +88,7 @@ public final class FastPerlinNoiseMixin {
         double deltaY,
         CallbackInfoReturnable<Double> cir
     ) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().memory.fastWorldgenNoise) {
+        if (!LudicrousBootstrap.fastWorldgenActive) {
             return;
         }
         int[] perm = this.ludicrous$perm;

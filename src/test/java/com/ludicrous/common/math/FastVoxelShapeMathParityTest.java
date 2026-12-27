@@ -87,4 +87,40 @@ class FastVoxelShapeMathParityTest {
             }
         }
     }
+
+    @Test
+    void matchesVanillaAtExactEpsilonBoundariesOnAllAxes() {
+        VoxelShape unit = Shapes.block();
+        double eps = 1.0E-7;
+        // Entity boxes positioned at exact epsilon boundary along each axis (both directions)
+        AABB[] edgeBoxes = new AABB[] {
+            new AABB(1.0 - eps, 0.0, 0.0, 2.0, 1.0, 1.0),
+            new AABB(1.0, 0.0, 0.0, 2.0, 1.0, 1.0),
+            new AABB(-1.0, 0.0, 0.0, eps, 1.0, 1.0),
+            new AABB(-1.0, 0.0, 0.0, 0.0, 1.0, 1.0),
+            new AABB(0.0, 1.0 - eps, 0.0, 1.0, 2.0, 1.0),
+            new AABB(0.0, -1.0, 0.0, 1.0, eps, 1.0),
+            new AABB(0.0, 0.0, 1.0 - eps, 1.0, 1.0, 2.0),
+            new AABB(0.0, 0.0, -1.0, 1.0, 1.0, eps),
+            // Exact cross-axis boundary (entityMax == shapeMin + eps)
+            new AABB(0.0, 1.0, 0.0, 1.0, 2.0, eps),
+            new AABB(0.0, 1.0, 1.0 - eps, 1.0, 2.0, 2.0)
+        };
+        double[] dists = new double[] { -1.0, -0.1, -1.0E-6, 1.0E-6, 0.1, 1.0 };
+
+        for (AABB box : edgeBoxes) {
+            for (Direction.Axis axis : Direction.Axis.values()) {
+                for (double dist : dists) {
+                    double vanilla = unit.collide(axis, box, dist);
+                    double fast = FastVoxelShapeMath.collideSingleBox(
+                        axis, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, box, dist
+                    );
+                    assertEquals(
+                        vanilla, fast, 0.0,
+                        () -> "Exact-boundary mismatch on axis=" + axis + " box=" + box + " dist=" + dist
+                    );
+                }
+            }
+        }
+    }
 }

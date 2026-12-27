@@ -34,7 +34,7 @@ public interface EntityCollisionBroadPhaseMixin {
         AABB box,
         CallbackInfoReturnable<List<VoxelShape>> cir
     ) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().server.chunkSliceCollisionBroadPhase) {
+        if (!LudicrousBootstrap.entityCollisionBroadPhaseActive) {
             return;
         }
         if (box.getSize() < 1.0E-7) {
@@ -58,8 +58,8 @@ public interface EntityCollisionBroadPhaseMixin {
         }
 
         ImmutableList.Builder<VoxelShape> builder = ImmutableList.builderWithExpectedSize(size);
-        for (int i = 0; i < size; i++) {
-            builder.add(Shapes.create(colliding.get(i).getBoundingBox()));
+        for (Entity other : colliding) {
+            builder.add(Shapes.create(other.getBoundingBox()));
         }
         cir.setReturnValue(builder.build());
     }

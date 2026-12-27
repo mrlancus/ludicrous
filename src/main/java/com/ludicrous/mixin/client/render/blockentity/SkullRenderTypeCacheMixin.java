@@ -8,7 +8,6 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.world.level.block.SkullBlock;
 import net.minecraft.world.level.block.entity.SkullBlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -20,11 +19,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(SkullBlockRenderer.class)
 public abstract class SkullRenderTypeCacheMixin {
-    @Shadow
-    private static RenderType getSkullRenderType(SkullBlock.Type type, net.minecraft.resources.Identifier skin) {
-        throw new AssertionError();
-    }
-
     @Inject(method = "resolveSkullRenderType", at = @At("HEAD"), cancellable = true)
     private void ludicrous$cacheStaticSkullRenderType(
         SkullBlock.Type type,
@@ -32,7 +26,7 @@ public abstract class SkullRenderTypeCacheMixin {
         CallbackInfoReturnable<RenderType> cir
     ) {
         LudicrousConfig cfg = LudicrousBootstrap.config();
-        if (!cfg.general.masterEnabled || !cfg.render.staticBlockEntityFastPath) {
+        if (!LudicrousBootstrap.isMasterEnabled() || !cfg.render.staticBlockEntityFastPath) {
             return;
         }
         if (!(type instanceof SkullBlock.Types enumType) || skullEntity == null) {
@@ -44,7 +38,7 @@ public abstract class SkullRenderTypeCacheMixin {
 
         RenderType cached = StaticBlockEntityCache.getCachedVanillaSkull(enumType);
         if (cached == null) {
-            cached = getSkullRenderType(enumType, null);
+            cached = SkullBlockRenderer.getSkullRenderType(enumType, null);
             StaticBlockEntityCache.putCachedVanillaSkull(enumType, cached);
         }
         if (cached != null) {

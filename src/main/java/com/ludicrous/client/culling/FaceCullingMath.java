@@ -57,13 +57,26 @@ public final class FaceCullingMath {
         Direction facing,
         double camX, double camY, double camZ
     ) {
+        return isViewedFromBehind(entityX, entityY, entityZ, facing, camX, camY, camZ, WALL_MOUNT_BACKFACE_MARGIN);
+    }
+
+    /**
+     * Returns {@code true} if a wall-mounted entity facing {@code facing} is strictly behind
+     * its mounting plane by at least {@code margin} blocks.
+     */
+    public static boolean isViewedFromBehind(
+        double entityX, double entityY, double entityZ,
+        Direction facing,
+        double camX, double camY, double camZ,
+        double margin
+    ) {
         if (facing == null) {
             return false;
         }
         double dot = (camX - entityX) * facing.getStepX()
             + (camY - entityY) * facing.getStepY()
             + (camZ - entityZ) * facing.getStepZ();
-        return dot < -WALL_MOUNT_BACKFACE_MARGIN;
+        return dot < -margin;
     }
 
     /**

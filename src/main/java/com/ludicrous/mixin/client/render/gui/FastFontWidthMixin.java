@@ -40,7 +40,7 @@ public final class FastFontWidthMixin {
 
     @Inject(method = "stringWidth(Ljava/lang/String;)F", at = @At("HEAD"), cancellable = true)
     private void ludicrous$fastStringWidth(String text, CallbackInfoReturnable<Float> cir) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().render.guiTextAndFontCache) {
+        if (!LudicrousBootstrap.guiTextCacheActive) {
             return;
         }
         cir.setReturnValue(ludicrous$getOrCreateState().measureString(text));
@@ -48,7 +48,7 @@ public final class FastFontWidthMixin {
 
     @Inject(method = "stringWidth(Lnet/minecraft/network/chat/FormattedText;)F", at = @At("HEAD"), cancellable = true)
     private void ludicrous$fastFormattedTextWidth(FormattedText text, CallbackInfoReturnable<Float> cir) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().render.guiTextAndFontCache) {
+        if (!LudicrousBootstrap.guiTextCacheActive) {
             return;
         }
         cir.setReturnValue(ludicrous$getOrCreateState().measureFormattedText(text));
@@ -56,7 +56,7 @@ public final class FastFontWidthMixin {
 
     @Inject(method = "stringWidth(Lnet/minecraft/util/FormattedCharSequence;)F", at = @At("HEAD"), cancellable = true)
     private void ludicrous$fastCharSeqWidth(FormattedCharSequence text, CallbackInfoReturnable<Float> cir) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().render.guiTextAndFontCache) {
+        if (!LudicrousBootstrap.guiTextCacheActive) {
             return;
         }
         cir.setReturnValue(ludicrous$getOrCreateState().measureCharSequence(text));

@@ -21,14 +21,23 @@ public final class LightmapCacheMixin {
     @Unique
     private final LightmapCacheState ludicrous$cacheState = new LightmapCacheState();
 
+    @Unique
+    private int ludicrous$lastReloadEpoch = -1;
+
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private void ludicrous$skipRedundantLightmapRender(LightmapRenderState state, CallbackInfo ci) {
         if (state == null || !state.needsUpdate) {
             return;
         }
 
+        int reloadEpoch = LudicrousBootstrap.fontReloadEpoch();
+        if (reloadEpoch != this.ludicrous$lastReloadEpoch) {
+            this.ludicrous$cacheState.invalidate();
+            this.ludicrous$lastReloadEpoch = reloadEpoch;
+        }
+
         LudicrousConfig cfg = LudicrousBootstrap.config();
-        if (!cfg.general.masterEnabled || !cfg.tick.lightmapCaching) {
+        if (!LudicrousBootstrap.isMasterEnabled() || !cfg.tick.lightmapCaching) {
             ludicrous$cacheState.invalidate();
             LudicrousBootstrap.metrics().recordPerformedLightmapUpdate();
             return;

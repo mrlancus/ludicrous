@@ -41,7 +41,8 @@ public final class GaussianBiomeSamplerCacheMixin {
         method = "tick",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/world/attribute/GaussianSampler;sample(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/attribute/GaussianSampler$Sampler;Lnet/minecraft/world/attribute/GaussianSampler$Accumulator;)V"
+            target = "Lnet/minecraft/world/attribute/SpatialAttributeInterpolator;clear()V",
+            shift = At.Shift.AFTER
         ),
         cancellable = true
     )
@@ -50,10 +51,7 @@ public final class GaussianBiomeSamplerCacheMixin {
         Vec3 position,
         CallbackInfo ci
     ) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().tick.environmentBiomeCache) {
-            return;
-        }
-        if (level == null || position == null) {
+        if (!LudicrousBootstrap.environmentBiomeCacheActive || level == null || position == null) {
             return;
         }
 
@@ -75,8 +73,14 @@ public final class GaussianBiomeSamplerCacheMixin {
             return;
         }
 
-        // Check all 8 outer corners of the 6x6x6 quart cube — if identical, biome is uniform across the kernel
-        if (bm.getNoiseBiomeAtQuart(x0, y0, z0) == center
+        // Check center + 6 face centers + 8 outer corners (15 probes vs 216) so narrow rivers/strips cannot slip past
+        if (bm.getNoiseBiomeAtQuart(x0, qy, qz) == center
+            && bm.getNoiseBiomeAtQuart(x1, qy, qz) == center
+            && bm.getNoiseBiomeAtQuart(qx, y0, qz) == center
+            && bm.getNoiseBiomeAtQuart(qx, y1, qz) == center
+            && bm.getNoiseBiomeAtQuart(qx, qy, z0) == center
+            && bm.getNoiseBiomeAtQuart(qx, qy, z1) == center
+            && bm.getNoiseBiomeAtQuart(x0, y0, z0) == center
             && bm.getNoiseBiomeAtQuart(x1, y0, z0) == center
             && bm.getNoiseBiomeAtQuart(x0, y1, z0) == center
             && bm.getNoiseBiomeAtQuart(x1, y1, z0) == center

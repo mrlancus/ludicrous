@@ -82,4 +82,26 @@ class BlockStateDeduplicatorTest {
         assertSame(canonical1, canonical2);
         assertSame(canonical1[0], BlockStateDeduplicator.canonicalizeShape(slabB));
     }
+
+    @Test
+    void preservesShapesBlockAndEmptyIdentityWithoutMutatingInputArrays() {
+        BlockStateDeduplicator.clearForTests();
+
+        // Intern a non-singleton full cube FIRST; Shapes.block() identity MUST still be preserved!
+        VoxelShape customFullCube = Shapes.box(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+        VoxelShape canonicalCustom = BlockStateDeduplicator.canonicalizeShape(customFullCube);
+        assertSame(Shapes.block(), canonicalCustom, "Unit full cube must canonicalize to Shapes.block()");
+        assertSame(Shapes.block(), BlockStateDeduplicator.canonicalizeShape(Shapes.block()));
+        assertSame(Shapes.empty(), BlockStateDeduplicator.canonicalizeShape(Shapes.empty()));
+
+        // Deduplicating an occlusion array must NOT mutate the caller's input array in place
+        VoxelShape slabA = Shapes.box(0.0, 0.0, 0.0, 1.0, 0.5, 1.0);
+        VoxelShape slabB = Shapes.box(0.0, 0.0, 0.0, 1.0, 0.5, 1.0);
+        BlockStateDeduplicator.canonicalizeShape(slabA);
+        VoxelShape[] input = new VoxelShape[] { slabB, Shapes.block() };
+        VoxelShape[] result = BlockStateDeduplicator.deduplicateOcclusionArray(input);
+        assertSame(slabB, input[0], "Caller's input array must not be mutated in place");
+        assertSame(slabA, result[0], "Returned canonical array should reference canonical slab");
+        assertSame(Shapes.block(), result[1]);
+    }
 }

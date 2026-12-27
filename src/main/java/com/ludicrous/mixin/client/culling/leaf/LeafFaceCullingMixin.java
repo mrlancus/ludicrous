@@ -31,7 +31,7 @@ public abstract class LeafFaceCullingMixin {
         }
         LudicrousConfig cfg = LudicrousBootstrap.config();
         LeafCullingMode mode = cfg.culling.leafCullingMode;
-        if (!cfg.general.masterEnabled || mode == LeafCullingMode.OFF) {
+        if (!LudicrousBootstrap.isMasterEnabled() || mode == LeafCullingMode.OFF) {
             return;
         }
         if (!(adjacentState.getBlock() instanceof LeavesBlock)) {

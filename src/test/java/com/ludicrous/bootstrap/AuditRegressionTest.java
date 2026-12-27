@@ -126,4 +126,81 @@ class AuditRegressionTest {
             );
         }
     }
+
+    @Test
+    void styleHasherDistinguishesCustomFontsAndFlagsUncacheableStyles() {
+        net.minecraft.network.chat.Style defaultStyle = net.minecraft.network.chat.Style.EMPTY.withColor(0xFFFFFF);
+        net.minecraft.network.chat.Style customFontStyle = defaultStyle.withFont(
+            new net.minecraft.network.chat.FontDescription.Resource(Identifier.fromNamespaceAndPath("minecraft", "alt"))
+        );
+        // Vanilla Style#hashCode() omits font; StyleHasher MUST distinguish them!
+        assertNotEquals(
+            com.ludicrous.client.render.StyleHasher.visualHash(defaultStyle),
+            com.ludicrous.client.render.StyleHasher.visualHash(customFontStyle)
+        );
+        assertTrue(com.ludicrous.client.render.StyleHasher.isDynamicOrUncacheable(
+            net.minecraft.network.chat.Style.EMPTY.withObfuscated(true)
+        ));
+        assertFalse(com.ludicrous.client.render.StyleHasher.isDynamicOrUncacheable(defaultStyle));
+    }
+
+    @Test
+    void hologramCacheRejectsKeybindContents() {
+        assertTrue(HologramTextCache.isUncacheable(Component.keybind("key.jump")));
+        assertFalse(HologramTextCache.isUncacheable(Component.literal("Static Skyblock NPC")));
+    }
+
+    @Test
+    void dataLayerStorageMap3dHashIsCollisionFreeAcross4x4x4Cube() {
+        boolean[] seen = new boolean[64];
+        for (int x = 0; x < 4; x++) {
+            for (int y = 0; y < 4; y++) {
+                for (int z = 0; z < 4; z++) {
+                    long k = net.minecraft.core.SectionPos.asLong(x + 12, y - 4, z + 28);
+                    int slot = ((int) (k & 3L))
+                        | (((int) ((k >>> 20) & 3L)) << 2)
+                        | (((int) ((k >>> 42) & 3L)) << 4);
+                    assertFalse(seen[slot], "Collision at 3D slot " + slot + " for (" + x + "," + y + "," + z + ")");
+                    seen[slot] = true;
+                }
+            }
+        }
+    }
+
+    @Test
+    void compatMatrixYieldsModernFixMoonriseAndLithiumAllocCuts() {
+        CompatMatrix.CompatReport report = CompatMatrix.evaluate(Set.of("lithium", "modernfix", "moonrise"));
+        assertTrue(report.isYielded(OptimizationModule.HOT_PATH_ALLOCATION_CUTS));
+        assertTrue(report.isYielded(OptimizationModule.BLOCKSTATE_TABLE_DEDUP));
+        assertTrue(report.isYielded(OptimizationModule.FAST_LIGHT_ENGINE));
+        assertTrue(report.isYielded(OptimizationModule.FAST_VOXEL_SHAPE_MATH));
+    }
+
+    @Test
+    void deferredNetSlowerModulesReportUnimplemented() {
+        assertFalse(OptimizationModule.COMPACT_TRIG_LOOKUP.isImplemented());
+        assertFalse(OptimizationModule.HOPPER_INVENTORY_CACHING.isImplemented());
+        assertFalse(OptimizationModule.RANDOM_TICK_SECTION_BITMASKS.isImplemented());
+        assertFalse(OptimizationModule.POI_LOOKUP_CACHE.isImplemented());
+        assertTrue(OptimizationModule.FAST_NETWORK_VARINT.requiresRestart());
+    }
+
+    @Test
+    void ephemeralLivePauseDoesNotMutatePersistedMasterEnabled(@TempDir Path tempDir) {
+        LudicrousBootstrap.initializeWith(false, Set.of(), tempDir.resolve("ludicrous.json"));
+        assertTrue(LudicrousBootstrap.isMasterEnabled());
+        assertTrue(LudicrousBootstrap.config().general.masterEnabled);
+
+        boolean nowEnabled = LudicrousBootstrap.toggleLivePause();
+        assertFalse(nowEnabled);
+        assertFalse(LudicrousBootstrap.isMasterEnabled());
+        assertFalse(LudicrousBootstrap.fastLightActive);
+        assertFalse(LudicrousBootstrap.guiTextCacheActive);
+        // Disk config flag MUST stay true so restarting Minecraft does not leave Ludicrous disabled!
+        assertTrue(LudicrousBootstrap.config().general.masterEnabled);
+
+        boolean resumed = LudicrousBootstrap.toggleLivePause();
+        assertTrue(resumed);
+        assertTrue(LudicrousBootstrap.isMasterEnabled());
+    }
 }

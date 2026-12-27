@@ -7,7 +7,9 @@ import net.minecraft.client.renderer.blockentity.AbstractSignRenderer;
 import net.minecraft.client.renderer.blockentity.state.SignRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.SignBlock;
+import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -18,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Culls sign front or back text when viewed strictly from behind using each sign's exact
- * mounting plane center ({@link SignBlock#getSignHitboxCenterPosition}), preventing wall-sign
+ * mounting plane center (computed inline with zero AABB/Vec3 allocation), preventing wall-sign
  * front text from ever being culled at close range (Audit H4). Auto-yields if MoreCulling is installed.
  */
 @Mixin(AbstractSignRenderer.class)
@@ -36,7 +38,7 @@ public abstract class SignBackfaceCullingMixin<S extends SignRenderState> {
         CallbackInfo ci
     ) {
         LudicrousConfig cfg = LudicrousBootstrap.config();
-        if (!cfg.general.masterEnabled || !cfg.culling.cullSignBackfaces || cameraPos == null || sign == null) {
+        if (!LudicrousBootstrap.isMasterEnabled() || !cfg.culling.cullSignBackfaces || cameraPos == null || sign == null) {
             return;
         }
         BlockState blockState = sign.getBlockState();
@@ -45,9 +47,13 @@ public abstract class SignBackfaceCullingMixin<S extends SignRenderState> {
         }
 
         BlockPos pos = sign.getBlockPos();
-        Vec3 hitboxOffset = signBlock.getSignHitboxCenterPosition(blockState);
-        double centerX = pos.getX() + hitboxOffset.x;
-        double centerZ = pos.getZ() + hitboxOffset.z;
+        double centerX = pos.getX() + 0.5;
+        double centerZ = pos.getZ() + 0.5;
+        if (blockState.getBlock() instanceof WallSignBlock && blockState.hasProperty(WallSignBlock.FACING)) {
+            Direction facing = blockState.getValue(WallSignBlock.FACING);
+            centerX -= facing.getStepX() * 0.4375;
+            centerZ -= facing.getStepZ() * 0.4375;
+        }
         float yRot = signBlock.getYRotationDegrees(blockState);
 
         if (state.frontText != null && FaceCullingMath.shouldCullSignFront(centerX, centerZ, yRot, cameraPos.x, cameraPos.z)) {

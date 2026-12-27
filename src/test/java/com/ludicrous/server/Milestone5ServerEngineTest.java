@@ -60,9 +60,11 @@ class Milestone5ServerEngineTest {
 
     @Test
     void boundedIoExecutorFactoryBoundsThreadsWithinSafeRange() {
-        assertEquals(2, BoundedIoExecutorFactory.computeMaxIoThreads(1));
+        assertEquals(4, BoundedIoExecutorFactory.computeMaxIoThreads(1));
         assertEquals(4, BoundedIoExecutorFactory.computeMaxIoThreads(2));
-        assertEquals(8, BoundedIoExecutorFactory.computeMaxIoThreads(4));
-        assertEquals(16, BoundedIoExecutorFactory.computeMaxIoThreads(12));
+        assertEquals(4, BoundedIoExecutorFactory.computeMaxIoThreads(4));
+        assertEquals(8, BoundedIoExecutorFactory.computeMaxIoThreads(8));
+        assertEquals(12, BoundedIoExecutorFactory.computeMaxIoThreads(12));
+        assertEquals(16, BoundedIoExecutorFactory.computeMaxIoThreads(20));
     }
 }

@@ -27,6 +27,10 @@ public final class BackgroundFpsThrottleMixin {
     @Inject(method = "getFramerateLimit", at = @At("RETURN"), cancellable = true)
     private void ludicrous$applyBackgroundFpsCap(CallbackInfoReturnable<Integer> cir) {
         int vanillaLimit = cir.getReturnValueI();
+        if (!LudicrousBootstrap.isMasterEnabled()) {
+            LudicrousBootstrap.metrics().updateThrottleState(LudicrousRuntimeMetrics.ThrottleState.NORMAL, vanillaLimit);
+            return;
+        }
         Window window = this.minecraft != null ? this.minecraft.getWindow() : null;
         if (window == null) {
             return;

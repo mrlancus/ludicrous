@@ -1,5 +1,6 @@
 package com.ludicrous.mixin.client.render.batching;
 
+import com.ludicrous.client.LudicrousClient;
 import com.ludicrous.client.render.PreparedTextBatchCache;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.feature.TextFeatureRenderer;
@@ -17,6 +18,11 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 public final class TextFeatureBatchCacheMixin {
     @Unique
     private static final PreparedTextBatchCache LUDICROUS_TEXT_CACHE = new PreparedTextBatchCache(1024);
+
+    static {
+        LudicrousClient.registerFontCacheClearHook(LUDICROUS_TEXT_CACHE::clear);
+        LudicrousClient.registerWorldCacheClearHook(LUDICROUS_TEXT_CACHE::clear);
+    }
 
     @Redirect(
         //? if >=26.3 {

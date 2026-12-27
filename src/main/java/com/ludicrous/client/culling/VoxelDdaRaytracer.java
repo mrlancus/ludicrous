@@ -38,13 +38,33 @@ public final class VoxelDdaRaytracer {
     }
 
     /**
-     * Tests whether a single target point is strictly occluded behind at least one opaque full block.
+     * Tests whether a single target point is strictly occluded behind at least one opaque full block
+     * before reaching the target voxel.
      */
     public static boolean isPointOccluded(
         double camX, double camY, double camZ,
         double targetX, double targetY, double targetZ,
         int maxSteps,
         BlockOpacitySampler sampler
+    ) {
+        return isPointOccluded(camX, camY, camZ, targetX, targetY, targetZ, maxSteps, sampler, false);
+    }
+
+    /**
+     * Tests whether a single target point is occluded by an opaque full block.
+     *
+     * @param occludeTargetVoxel when {@code true} (used for entities), an opaque full block at the
+     *                           target voxel itself also counts as occluding (preventing standing
+     *                           mobs whose bottom corners touch a solid floor from reading visible).
+     *                           When {@code false} (used for block entities), reaching the target
+     *                           voxel stops before checking opacity so solid block entities remain visible.
+     */
+    public static boolean isPointOccluded(
+        double camX, double camY, double camZ,
+        double targetX, double targetY, double targetZ,
+        int maxSteps,
+        BlockOpacitySampler sampler,
+        boolean occludeTargetVoxel
     ) {
         int startX = floorInt(camX);
         int startY = floorInt(camY);
@@ -106,12 +126,17 @@ public final class VoxelDdaRaytracer {
                 tMaxZ += tDeltaZ;
             }
 
-            if (bx == endX && by == endY && bz == endZ) {
+            boolean atTarget = (bx == endX && by == endY && bz == endZ);
+            if (atTarget && !occludeTargetVoxel) {
                 return false;
             }
 
             if (sampler.isOpaqueFullBlock(bx, by, bz)) {
                 return true;
+            }
+
+            if (atTarget) {
+                return false;
             }
         }
         return false;
@@ -128,6 +153,28 @@ public final class VoxelDdaRaytracer {
         double closeSafetyRadius,
         double maxTraceDistance,
         BlockOpacitySampler sampler
+    ) {
+        return isBoxOccluded(
+            camX, camY, camZ,
+            minX, minY, minZ,
+            maxX, maxY, maxZ,
+            closeSafetyRadius, maxTraceDistance,
+            sampler, false
+        );
+    }
+
+    /**
+     * Conservatively tests whether an entire AABB is hidden behind opaque blocks, with control
+     * over whether an opaque block at the target voxel itself counts as occluding.
+     */
+    public static boolean isBoxOccluded(
+        double camX, double camY, double camZ,
+        double minX, double minY, double minZ,
+        double maxX, double maxY, double maxZ,
+        double closeSafetyRadius,
+        double maxTraceDistance,
+        BlockOpacitySampler sampler,
+        boolean occludeTargetVoxel
     ) {
         double safeR = Math.max(0.0, closeSafetyRadius);
         double closestDistSq = distanceSqToBox(camX, camY, camZ, minX, minY, minZ, maxX, maxY, maxZ);
@@ -150,7 +197,7 @@ public final class VoxelDdaRaytracer {
         int maxSteps = Math.min(512, (int) Math.ceil(Math.sqrt(centerDistSq) * 1.8) + 4);
 
         // Quick center check first — most visible entities early-out on ray 1!
-        if (!isPointOccluded(camX, camY, camZ, centerX, centerY, centerZ, maxSteps, sampler)) {
+        if (!isPointOccluded(camX, camY, camZ, centerX, centerY, centerZ, maxSteps, sampler, occludeTargetVoxel)) {
             return false;
         }
 
@@ -167,14 +214,14 @@ public final class VoxelDdaRaytracer {
             return true;
         }
 
-        if (!isPointOccluded(camX, camY, camZ, x0, y1, z0, maxSteps, sampler)) return false;
-        if (!isPointOccluded(camX, camY, camZ, x1, y1, z0, maxSteps, sampler)) return false;
-        if (!isPointOccluded(camX, camY, camZ, x0, y1, z1, maxSteps, sampler)) return false;
-        if (!isPointOccluded(camX, camY, camZ, x1, y1, z1, maxSteps, sampler)) return false;
-        if (!isPointOccluded(camX, camY, camZ, x0, y0, z0, maxSteps, sampler)) return false;
-        if (!isPointOccluded(camX, camY, camZ, x1, y0, z0, maxSteps, sampler)) return false;
-        if (!isPointOccluded(camX, camY, camZ, x0, y0, z1, maxSteps, sampler)) return false;
-        if (!isPointOccluded(camX, camY, camZ, x1, y0, z1, maxSteps, sampler)) return false;
+        if (!isPointOccluded(camX, camY, camZ, x0, y1, z0, maxSteps, sampler, occludeTargetVoxel)) return false;
+        if (!isPointOccluded(camX, camY, camZ, x1, y1, z0, maxSteps, sampler, occludeTargetVoxel)) return false;
+        if (!isPointOccluded(camX, camY, camZ, x0, y1, z1, maxSteps, sampler, occludeTargetVoxel)) return false;
+        if (!isPointOccluded(camX, camY, camZ, x1, y1, z1, maxSteps, sampler, occludeTargetVoxel)) return false;
+        if (!isPointOccluded(camX, camY, camZ, x0, y0, z0, maxSteps, sampler, occludeTargetVoxel)) return false;
+        if (!isPointOccluded(camX, camY, camZ, x1, y0, z0, maxSteps, sampler, occludeTargetVoxel)) return false;
+        if (!isPointOccluded(camX, camY, camZ, x0, y0, z1, maxSteps, sampler, occludeTargetVoxel)) return false;
+        if (!isPointOccluded(camX, camY, camZ, x1, y0, z1, maxSteps, sampler, occludeTargetVoxel)) return false;
 
         return true;
     }
