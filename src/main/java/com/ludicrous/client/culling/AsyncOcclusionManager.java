@@ -168,7 +168,12 @@ public final class AsyncOcclusionManager {
             return;
         }
         int levelId = System.identityHashCode(mc.level);
-        if (activeLevelIdentity != levelId || System.currentTimeMillis() - frameNowMs > 16L) {
+        double ddx = camX - frameCamX;
+        double ddy = camY - frameCamY;
+        double ddz = camZ - frameCamZ;
+        if (activeLevelIdentity != levelId
+            || (ddx * ddx + ddy * ddy + ddz * ddz) > 64.0
+            || System.currentTimeMillis() - frameNowMs > 16L) {
             beginFrame(mc.level, camX, camY, camZ);
         }
     }
@@ -601,8 +606,9 @@ public final class AsyncOcclusionManager {
 
     private static void workerLoop() {
         while (true) {
+            OcclusionTask task = null;
             try {
-                OcclusionTask task = TASK_QUEUE.poll();
+                task = TASK_QUEUE.poll();
                 if (task == null) {
                     if (PENDING_TASKS.get() < 0) {
                         PENDING_TASKS.set(0);
@@ -652,7 +658,12 @@ public final class AsyncOcclusionManager {
                     RESULT_QUEUE.offer(new OcclusionResult(task.kind, task.entityId, task.posKey, packed, task.generation));
                 }
             } catch (Throwable ignored) {
-                // Never crash the occlusion background thread on concurrent chunk unload/palette resize
+                // Never crash the occlusion background thread on concurrent chunk unload/palette resize;
+                // emit a conservative visible result so the key is removed from IN_FLIGHT_*.
+                if (task != null && currentSnapshot.generation == task.generation) {
+                    long packed = packResult(System.currentTimeMillis(), false);
+                    RESULT_QUEUE.offer(new OcclusionResult(task.kind, task.entityId, task.posKey, packed, task.generation));
+                }
             }
         }
     }

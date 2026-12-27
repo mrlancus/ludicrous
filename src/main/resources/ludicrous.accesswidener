@@ -1,2 +1,4 @@
 accessWidener	v2	official
 accessible	class	net/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase$Cache
+accessible	class	net/minecraft/client/renderer/state/gui/GuiRenderState$Node
+accessible	field	net/minecraft/world/level/Level	randValue	I

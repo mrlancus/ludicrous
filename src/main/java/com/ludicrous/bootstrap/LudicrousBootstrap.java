@@ -296,7 +296,11 @@ public final class LudicrousBootstrap {
             .append(" (").append(profile.gpuName()).append(")\n");
         sb.append("Preset: ").append(cfg.general.preset.displayName())
             .append(" -> Effective: ").append(effectivePreset().displayName()).append('\n');
-        sb.append("Master Switch: ").append(cfg.general.masterEnabled ? "ON" : "PAUSED (OFF)")
+        boolean masterActive = isMasterEnabled();
+        String masterLabel = !cfg.general.masterEnabled
+            ? "OFF (Config)"
+            : (liveBenchmarkPaused ? "PAUSED (Live F9)" : "ON");
+        sb.append("Master Switch: ").append(masterLabel)
             .append(" | Auto-Compat Yielding: ").append(cfg.general.autoCompatYielding ? "ON" : "OFF").append('\n');
         sb.append("Worker Threads: ").append(effectiveWorkerThreads())
             .append(" | Server I/O Threads: ").append(effectiveServerIoThreads()).append('\n');
@@ -306,7 +310,7 @@ public final class LudicrousBootstrap {
             .append(counts.get(ModuleRuntimeState.CONFIGURED_UPCOMING)).append(" upcoming, ")
             .append(counts.get(ModuleRuntimeState.YIELDED_TO_MOD)).append(" auto-yielded, ")
             .append(counts.get(ModuleRuntimeState.DISABLED_BY_USER))
-            .append(cfg.general.masterEnabled ? " disabled\n" : " paused/disabled\n");
+            .append(masterActive ? " disabled\n" : " paused/disabled\n");
 
         if (!report.yieldedModules().isEmpty()) {
             sb.append("Auto-Yielded Modules:\n");

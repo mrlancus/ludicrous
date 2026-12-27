@@ -185,7 +185,7 @@ public final class LudicrousConfigScreen extends Screen {
             Component.translatable("screen.ludicrous.done"),
             btn -> {
                 LudicrousConfig previous = LudicrousBootstrap.config();
-                boolean needsChunkReload = previous.general.masterEnabled != this.workingConfig.general.masterEnabled
+                boolean needsChunkReload = LudicrousBootstrap.isMasterEnabled() != this.workingConfig.general.masterEnabled
                     || previous.culling.leafCullingMode != this.workingConfig.culling.leafCullingMode;
                 LudicrousBootstrap.saveUpdatedConfig(this.workingConfig);
                 // Always clear client caches on save so culling/text/range edits take effect immediately (Audit M7)

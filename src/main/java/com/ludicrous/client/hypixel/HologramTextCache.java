@@ -4,9 +4,12 @@ import com.ludicrous.bootstrap.LudicrousBootstrap;
 import com.ludicrous.config.LudicrousConfig;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentContents;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.contents.KeybindContents;
+import net.minecraft.network.chat.contents.ObjectContents;
 import net.minecraft.network.chat.contents.PlainTextContents;
+import net.minecraft.network.chat.contents.TranslatableContents;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -165,12 +168,26 @@ public final class HologramTextCache {
             || component.getStyle().getFont() instanceof FontDescription.PlayerSprite) {
             return true;
         }
-        if (component.getContents() instanceof KeybindContents) {
+        ComponentContents contents = component.getContents();
+        if (contents instanceof KeybindContents) {
             return true;
         }
-        if (component.getContents() instanceof PlainTextContents plain) {
+        if (contents instanceof ObjectContents obj) {
+            if (obj.contents().fontDescription() instanceof FontDescription.PlayerSprite) {
+                return true;
+            }
+            if (obj.fallback().isPresent() && isUncacheable(obj.fallback().get())) {
+                return true;
+            }
+        } else if (contents instanceof PlainTextContents plain) {
             if (containsLegacyObfuscatedCode(plain.text())) {
                 return true;
+            }
+        } else if (contents instanceof TranslatableContents tr) {
+            for (Object arg : tr.getArgs()) {
+                if (arg instanceof Component c && isUncacheable(c)) {
+                    return true;
+                }
             }
         }
         for (Component sibling : component.getSiblings()) {

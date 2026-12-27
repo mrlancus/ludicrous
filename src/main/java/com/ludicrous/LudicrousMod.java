@@ -11,7 +11,6 @@ public final class LudicrousMod implements ModInitializer {
     @Override
     public void onInitialize() {
         LudicrousBootstrap.ensureInitialized();
-        com.ludicrous.common.memory.BlockStateDeduplicator.clearBootstrapInternMaps();
         LudicrousConstants.LOGGER.info(
             "Ludicrous initialized (universal mode, 100% vanilla parity, config: {})",
             LudicrousBootstrap.configPath()

@@ -1,15 +1,17 @@
 package com.ludicrous.mixin.client.tick.environment;
 
 import com.ludicrous.bootstrap.LudicrousBootstrap;
+import com.ludicrous.client.tick.AmbientParticlesFastView;
 import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.attribute.AmbientParticle;
 import net.minecraft.world.attribute.EnvironmentAttributes;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -23,18 +25,17 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Eliminates redundant chunk lookups and no-op {@code Block#animateTick} / {@code getFluidState}
+ * Eliminates redundant chunk lookups, {@code new Vec3} allocations, and {@code EnvironmentAttributeSystem}
  * dispatches inside {@link ClientLevel#doAnimateTick} (which vanilla invokes 1,334 times every
  * client tick = 26,680 times/sec!).
  *
  * <p>Consumes the exact same 6 {@code random.nextInt(radius)} calls as vanilla, preserves creative
  * Barrier/Light marker particles, preserves 100% of biome {@link EnvironmentAttributes#AMBIENT_PARTICLES}
- * (Nether ash, Crimson/Warped spores, Pale Garden, Lush Caves, underwater bubbles) on all non-full
- * blocks (including air and out-of-bounds positions), and invokes vanilla's exact
- * {@code trySpawnDripParticles} helper when fluid drips occur.
+ * (Nether ash, Crimson/Warped spores, Pale Garden, Lush Caves, underwater bubbles, and custom
+ * datapack/mod layers), and reads the already-fetched {@link LevelChunkSection}'s biome directly
+ * in O(1) when only vanilla's default biome layer is active.
  */
 @Mixin(ClientLevel.class)
 public abstract class ClientAnimateTickFastPathMixin {
@@ -45,10 +46,6 @@ public abstract class ClientAnimateTickFastPathMixin {
     private void trySpawnDripParticles(BlockPos pos, BlockState state, ParticleOptions particle, boolean sturdy) {
         throw new AssertionError();
     }
-
-    @Unique
-    private static final ConcurrentHashMap<Class<?>, Boolean> LUDICROUS_OVERRIDES_ANIMATE_TICK =
-        new ConcurrentHashMap<>(128);
 
     @Inject(method = "doAnimateTick", at = @At("HEAD"), cancellable = true)
     private void ludicrous$fastSkipInertAnimateTick(
@@ -74,42 +71,44 @@ public abstract class ClientAnimateTickFastPathMixin {
         mutablePos.set(x, y, z);
 
         if (y < self.getMinY() || y > self.getMaxY()) {
-            ludicrous$spawnAmbientParticles(self, levelRandom, mutablePos);
+            ludicrous$spawnAmbientParticlesFallback(self, levelRandom, mutablePos);
             ci.cancel();
             return;
         }
 
         LevelChunk chunk = this.getChunkSource().getChunkNow(x >> 4, z >> 4);
         if (chunk == null) {
-            ludicrous$spawnAmbientParticles(self, levelRandom, mutablePos);
+            ludicrous$spawnAmbientParticlesFallback(self, levelRandom, mutablePos);
             ci.cancel();
             return;
         }
         int sectionIdx = chunk.getSectionIndex(y);
         LevelChunkSection[] sections = chunk.getSections();
         if (sectionIdx < 0 || sectionIdx >= sections.length) {
-            ludicrous$spawnAmbientParticles(self, levelRandom, mutablePos);
+            ludicrous$spawnAmbientParticlesFallback(self, levelRandom, mutablePos);
             ci.cancel();
             return;
         }
         LevelChunkSection section = sections[sectionIdx];
-        if (section == null || section.hasOnlyAir()) {
-            ludicrous$spawnAmbientParticles(self, levelRandom, mutablePos);
+        if (section == null) {
+            ludicrous$spawnAmbientParticlesFallback(self, levelRandom, mutablePos);
+            ci.cancel();
+            return;
+        }
+        if (section.hasOnlyAir()) {
+            ludicrous$spawnAmbientParticlesInSection(self, section, x, y, z, levelRandom, mutablePos);
             ci.cancel();
             return;
         }
 
         BlockState state = section.getBlockState(x & 15, y & 15, z & 15);
         if (state.isAir()) {
-            ludicrous$spawnAmbientParticles(self, levelRandom, mutablePos);
+            ludicrous$spawnAmbientParticlesInSection(self, section, x, y, z, levelRandom, mutablePos);
             ci.cancel();
             return;
         }
 
-        Block block = state.getBlock();
-        if (ludicrous$blockOverridesAnimateTick(block.getClass())) {
-            block.animateTick(state, self, mutablePos, particleRandom);
-        }
+        state.getBlock().animateTick(state, self, mutablePos, particleRandom);
 
         FluidState fluid = state.getFluidState();
         if (!fluid.isEmpty()) {
@@ -123,13 +122,34 @@ public abstract class ClientAnimateTickFastPathMixin {
         }
 
         if (!state.isCollisionShapeFullBlock(self, mutablePos)) {
-            ludicrous$spawnAmbientParticles(self, levelRandom, mutablePos);
+            ludicrous$spawnAmbientParticlesInSection(self, section, x, y, z, levelRandom, mutablePos);
         }
         ci.cancel();
     }
 
     @Unique
-    private static void ludicrous$spawnAmbientParticles(
+    private static void ludicrous$spawnAmbientParticlesInSection(
+        ClientLevel self,
+        LevelChunkSection section,
+        int x,
+        int y,
+        int z,
+        RandomSource levelRandom,
+        BlockPos.MutableBlockPos mutablePos
+    ) {
+        if (self.environmentAttributes() instanceof AmbientParticlesFastView fastView
+            && fastView.ludicrous$isDefaultBiomeOnlyAmbientParticles()) {
+            Holder<Biome> biome = section.getNoiseBiome((x >> 2) & 3, (y >> 2) & 3, (z >> 2) & 3);
+            if (biome.value().getAttributes().get(EnvironmentAttributes.AMBIENT_PARTICLES) == null) {
+                // O(1) zero-allocation exit for 100% of Overworld/End/Skyblock biomes without ambient particles
+                return;
+            }
+        }
+        ludicrous$spawnAmbientParticlesFallback(self, levelRandom, mutablePos);
+    }
+
+    @Unique
+    private static void ludicrous$spawnAmbientParticlesFallback(
         ClientLevel self,
         RandomSource levelRandom,
         BlockPos.MutableBlockPos mutablePos
@@ -149,26 +169,5 @@ public abstract class ClientAnimateTickFastPathMixin {
                 );
             }
         }
-    }
-
-    @Unique
-    private static boolean ludicrous$blockOverridesAnimateTick(Class<?> blockClass) {
-        Boolean cached = LUDICROUS_OVERRIDES_ANIMATE_TICK.get(blockClass);
-        if (cached != null) {
-            return cached;
-        }
-        boolean overrides = false;
-        Class<?> current = blockClass;
-        while (current != null && current != Block.class && current != Object.class) {
-            try {
-                current.getDeclaredMethod("animateTick", BlockState.class, Level.class, BlockPos.class, RandomSource.class);
-                overrides = true;
-                break;
-            } catch (NoSuchMethodException ignored) {
-                current = current.getSuperclass();
-            }
-        }
-        LUDICROUS_OVERRIDES_ANIMATE_TICK.put(blockClass, overrides);
-        return overrides;
     }
 }

@@ -38,9 +38,9 @@ public final class FastVoxelShapeMath {
         double bMinX, double bMinY, double bMinZ,
         double bMaxX, double bMaxY, double bMaxZ
     ) {
-        return aMaxX - EPSILON > bMinX && bMaxX - EPSILON > aMinX
-            && aMaxY - EPSILON > bMinY && bMaxY - EPSILON > aMinY
-            && aMaxZ - EPSILON > bMinZ && bMaxZ - EPSILON > aMinZ;
+        return ((aMaxX - EPSILON > bMinX && bMaxX - EPSILON > aMinX) || (aMinX == bMinX && aMaxX == bMaxX))
+            && ((aMaxY - EPSILON > bMinY && bMaxY - EPSILON > aMinY) || (aMinY == bMinY && aMaxY == bMaxY))
+            && ((aMaxZ - EPSILON > bMinZ && bMaxZ - EPSILON > aMinZ) || (aMinZ == bMinZ && aMaxZ == bMaxZ));
     }
 
     public static boolean boxesIntersect(

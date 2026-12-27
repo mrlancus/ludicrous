@@ -28,12 +28,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(EnvironmentAttributeProbe.class)
 public final class GaussianBiomeSamplerCacheMixin {
     @Shadow
-    private Level level;
-
-    @Shadow
-    private Vec3 position;
-
-    @Shadow
     @Final
     private SpatialAttributeInterpolator biomeInterpolator;
 

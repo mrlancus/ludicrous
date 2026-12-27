@@ -23,6 +23,9 @@ public final class EntityOcclusionMixin {
         double camX,
         double camY,
         double camZ,
+        //? if >=26.3 {
+        /*float partialTick,*/
+        //?}
         CallbackInfoReturnable<Boolean> cir
     ) {
         if (!cir.getReturnValueZ()) {

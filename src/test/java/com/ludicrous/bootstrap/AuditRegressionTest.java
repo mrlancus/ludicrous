@@ -203,4 +203,45 @@ class AuditRegressionTest {
         assertTrue(resumed);
         assertTrue(LudicrousBootstrap.isMasterEnabled());
     }
+
+    @Test
+    void distinctEqualNarrowBoxesMatchVanillaIntersectionParity() {
+        double eps = 1.0E-9;
+        assertTrue(com.ludicrous.common.math.FastVoxelShapeMath.boxesIntersect(
+            0.5, 0.5, 0.5, 0.5 + eps, 0.5 + eps, 0.5 + eps,
+            0.5, 0.5, 0.5, 0.5 + eps, 0.5 + eps, 0.5 + eps
+        ));
+    }
+
+    @Test
+    void hologramCacheDetectsNestedUncacheableTranslatableArgs() {
+        Component nestedKeybind = Component.translatable("chat.type.text", Component.keybind("key.jump"));
+        Component nestedObf = Component.translatable("chat.type.text", Component.literal("§ksecret"));
+        Component staticTrans = Component.translatable("chat.type.text", Component.literal("Player"));
+        assertTrue(HologramTextCache.isUncacheable(nestedKeybind));
+        assertTrue(HologramTextCache.isUncacheable(nestedObf));
+        assertFalse(HologramTextCache.isUncacheable(staticTrans));
+    }
+
+    @Test
+    void styleHasherDistinguishesNullShadowFromExplicitZeroShadow() {
+        net.minecraft.network.chat.Style defaultShadow = net.minecraft.network.chat.Style.EMPTY.withColor(0xFFFFFF);
+        net.minecraft.network.chat.Style zeroShadow = defaultShadow.withShadowColor(0);
+        assertNotEquals(
+            com.ludicrous.client.render.StyleHasher.visualHash(defaultShadow),
+            com.ludicrous.client.render.StyleHasher.visualHash(zeroShadow)
+        );
+    }
+
+    @Test
+    void diagnosticsReportReflectsLiveF9PauseState(@TempDir Path tempDir) {
+        LudicrousBootstrap.initializeWith(false, Set.of(), tempDir.resolve("ludicrous.json"));
+        LudicrousBootstrap.toggleLivePause();
+        try {
+            String report = LudicrousBootstrap.buildDiagnosticsReport();
+            assertTrue(report.contains("PAUSED (Live F9)"), "Diagnostics must show live F9 pause: " + report);
+        } finally {
+            LudicrousBootstrap.toggleLivePause();
+        }
+    }
 }

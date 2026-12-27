@@ -39,10 +39,10 @@ public final class FastVoxelShapeJoinMixin {
             && viewA.ludicrous$isSingleBox()
             && viewB.ludicrous$isSingleBox()) {
             cir.setReturnValue(FastVoxelShapeMath.boxesIntersect(
-                shapeA.min(Direction.Axis.X), shapeA.min(Direction.Axis.Y), shapeA.min(Direction.Axis.Z),
-                shapeA.max(Direction.Axis.X), shapeA.max(Direction.Axis.Y), shapeA.max(Direction.Axis.Z),
-                shapeB.min(Direction.Axis.X), shapeB.min(Direction.Axis.Y), shapeB.min(Direction.Axis.Z),
-                shapeB.max(Direction.Axis.X), shapeB.max(Direction.Axis.Y), shapeB.max(Direction.Axis.Z)
+                viewA.ludicrous$singleMin(Direction.Axis.X), viewA.ludicrous$singleMin(Direction.Axis.Y), viewA.ludicrous$singleMin(Direction.Axis.Z),
+                viewA.ludicrous$singleMax(Direction.Axis.X), viewA.ludicrous$singleMax(Direction.Axis.Y), viewA.ludicrous$singleMax(Direction.Axis.Z),
+                viewB.ludicrous$singleMin(Direction.Axis.X), viewB.ludicrous$singleMin(Direction.Axis.Y), viewB.ludicrous$singleMin(Direction.Axis.Z),
+                viewB.ludicrous$singleMax(Direction.Axis.X), viewB.ludicrous$singleMax(Direction.Axis.Y), viewB.ludicrous$singleMax(Direction.Axis.Z)
             ));
         }
     }

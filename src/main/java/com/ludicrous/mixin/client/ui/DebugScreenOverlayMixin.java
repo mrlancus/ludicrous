@@ -23,6 +23,9 @@ public final class DebugScreenOverlayMixin {
         GuiGraphicsExtractor graphics,
         List<String> lines,
         boolean leftSide,
+        //? if >=26.3 {
+        /*int yOffset,*/
+        //?}
         CallbackInfo ci
     ) {
         if (!leftSide || lines == null) {

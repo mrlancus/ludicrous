@@ -46,7 +46,7 @@ public final class StyleHasher {
         TextColor color = style.getColor();
         int h = color != null ? color.getValue() : 0x517cc1b7;
         Integer shadow = style.getShadowColor();
-        h = h * 31 + (shadow != null ? shadow.intValue() : 0);
+        h = h * 31 + (shadow != null ? shadow.intValue() : 0x9e3779b9);
         int bits = (style.isBold() ? 1 : 0)
             | (style.isItalic() ? 2 : 0)
             | (style.isUnderlined() ? 4 : 0)
