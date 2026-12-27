@@ -4,7 +4,6 @@ import com.ludicrous.bootstrap.LudicrousBootstrap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
@@ -82,29 +81,33 @@ public abstract class EntityShadowAndLightFastPathMixin<T extends Entity, S exte
             return;
         }
 
-        // Skip shadows entirely for entities invisible to the viewer (e.g., Hypixel invisible armor stands)
-        if (state.isInvisible && state instanceof LivingEntityRenderState living && living.isInvisibleToPlayer) {
+        // CRITICAL: EntityRenderState is reused across frames — always clear previous shadow quads first!
+        state.shadowPieces.clear();
+
+        // Match vanilla: skip shadows when entityShadows option is OFF or entity is invisible
+        if (!minecraft.options.entityShadows().get() || state.isInvisible) {
             state.shadowRadius = 0.0f;
             ci.cancel();
             return;
         }
 
         float radius = Math.min(this.getShadowRadius(state), 32.0f);
+        state.shadowRadius = radius;
         if (radius <= 0.0f) {
-            state.shadowRadius = 0.0f;
             ci.cancel();
             return;
         }
 
         double distSq = state.distanceToCameraSq;
-        float strength = (float) ((1.0 - distSq / 256.0) * this.getShadowStrength(state));
-        if (strength <= 0.0f) {
-            state.shadowRadius = 0.0f;
+        if (distSq >= 256.0) {
             ci.cancel();
             return;
         }
-
-        state.shadowRadius = radius;
+        float strength = (float) ((1.0 - distSq / 256.0) * this.getShadowStrength(state));
+        if (strength <= 0.0f) {
+            ci.cancel();
+            return;
+        }
         int minX = Mth.floor(state.x - radius);
         int maxX = Mth.floor(state.x + radius);
         int minZ = Mth.floor(state.z - radius);

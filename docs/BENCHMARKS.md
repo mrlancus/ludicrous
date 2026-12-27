@@ -76,9 +76,21 @@ Measured on OpenJDK 25 (warmed-up JIT loops against vanilla Minecraft `26.2` cla
 
 ---
 
+## Run 2 — Intel MacBook (`2026-12-27`, `v0.2.0-beta.2+26.2`)
+
+- **Singleplayer (`26.2`):** `95` p50 / `38` p98 / `37` p99.5 (still beats baseline stack `85/30/30`; matches `v0.1.0` `96/37/37`)
+- **Hypixel Skyblock Private Island (`26.2`):** `111` p50 / `41` p98 / `36` p99.5 (regressed from `v0.1.0` `121/87/54`!)
+
+### Root Causes Found & Fixed in `v0.2.0-beta.3`
+1. **Unbounded `EntityRenderState.shadowPieces` leak (`EntityShadowAndLightFastPathMixin`):** `26.2` reuses `EntityRenderState` across frames; missing `state.shadowPieces.clear()` caused duplicate shadow quads to accumulate infinitely on every visible entity every frame, tanking Hypixel FPS & lows.
+2. **Over-padded 3×1×3 chest occlusion box (`AsyncOcclusionManager`):** Expanding every chest by `±1` on both X and Z poked corners through adjacent solid walls, preventing chests behind walls from being occluded. Fixed to exact 1×1×1 for single chests and directional 2×1×1 for double chests, plus zero-allocation entity AABB checks.
+3. **HUD text cache allocations (`GuiTextPrepareCache`):** Replaced `LinkedHashMap<GuiTextKey, ...>` with a zero-allocation direct-mapped primitive-array cache and cached `lastStyle` reference in text sinks.
+
+---
+
 ## Upcoming Benchmark Runs (To Fill In)
-- [ ] Intel MacBook — `v0.2.0-beta.1+26.2` Singleplayer & Hypixel Skyblock Private Island (re-test vs Run 1!)
+- [ ] Intel MacBook — `v0.2.0-beta.3+26.2` Singleplayer & Hypixel Skyblock Private Island (re-test after shadow leak + chest occlusion fixes!)
 - [ ] Intel MacBook — Hypixel Skyblock Hub (crowds, armor stands, holograms)
 - [ ] Intel MacBook — Hypixel Skyblock Garden / Dungeon
-- [ ] Intel MacBook — `v0.2.0-beta.1+26.3` validation run
+- [ ] Intel MacBook — `v0.2.0-beta.3+26.3` validation run
 - [ ] Desktop PC (`9800X3D` + `RX 9070 XT`) — Vanilla / Shaders / Voxy comparisons

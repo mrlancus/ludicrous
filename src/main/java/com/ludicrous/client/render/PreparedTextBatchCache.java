@@ -37,21 +37,32 @@ public final class PreparedTextBatchCache {
         long h2;
         int count;
         boolean obfuscated;
+        Style lastStyle;
+        int lastStyleHash;
 
         void reset() {
             this.h1 = 0xcbf29ce484222325L;
             this.h2 = 0x100000001b3L;
             this.count = 0;
             this.obfuscated = false;
+            this.lastStyle = null;
+            this.lastStyleHash = 0;
         }
 
         @Override
         public boolean accept(int index, Style style, int codePoint) {
-            if (style != null && style.isObfuscated()) {
-                this.obfuscated = true;
-                return false;
+            int styleHash;
+            if (style == this.lastStyle) {
+                styleHash = this.lastStyleHash;
+            } else {
+                if (style != null && style.isObfuscated()) {
+                    this.obfuscated = true;
+                    return false;
+                }
+                styleHash = style != null ? style.hashCode() : 0;
+                this.lastStyle = style;
+                this.lastStyleHash = styleHash;
             }
-            int styleHash = style != null ? style.hashCode() : 0;
             long a = this.h1;
             a ^= codePoint;
             a *= 0x100000001b3L;

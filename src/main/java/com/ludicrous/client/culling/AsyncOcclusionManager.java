@@ -278,12 +278,18 @@ public final class AsyncOcclusionManager {
             return false;
         }
 
-        AABB cullBox = entity.getBoundingBox().inflate(0.25);
+        AABB box = entity.getBoundingBox();
+        double minX = box.minX - 0.25;
+        double minY = box.minY - 0.25;
+        double minZ = box.minZ - 0.25;
+        double maxX = box.maxX + 0.25;
+        double maxY = box.maxY + 0.25;
+        double maxZ = box.maxZ + 0.25;
+
         double safeR = cfg.culling.closeSafetyRadius;
         double closestDistSq = VoxelDdaRaytracer.distanceSqToBox(
             camX, camY, camZ,
-            cullBox.minX, cullBox.minY, cullBox.minZ,
-            cullBox.maxX, cullBox.maxY, cullBox.maxZ
+            minX, minY, minZ, maxX, maxY, maxZ
         );
         if (closestDistSq <= safeR * safeR) {
             return false;
@@ -307,11 +313,11 @@ public final class AsyncOcclusionManager {
             if (now - ts <= RESULT_TTL_MS) {
                 return occluded;
             }
-            enqueueEntity(id, cullBox);
+            enqueueEntity(id, minX, minY, minZ, maxX, maxY, maxZ);
             return occluded && (now - ts <= RESULT_TTL_MS * 2L);
         }
 
-        enqueueEntity(id, cullBox);
+        enqueueEntity(id, minX, minY, minZ, maxX, maxY, maxZ);
         return false;
     }
 
@@ -337,24 +343,31 @@ public final class AsyncOcclusionManager {
         double maxY = minY + 1.0;
         double maxZ = minZ + 1.0;
 
-        // Expand occlusion bounds conservatively for multi-block / tall vanilla block entities (Audit M1)
+        // Expand occlusion bounds ONLY along the true geometry of multi-block vanilla block entities
+        // (never blindly 3x1x3, which pokes through adjacent solid walls and defeats chest culling!)
         if (blockEntity instanceof ChestBlockEntity) {
-            minX -= 1.0;
-            minZ -= 1.0;
-            maxX += 1.0;
-            maxZ += 1.0;
+            BlockState state = blockEntity.getBlockState();
+            if (state.hasProperty(net.minecraft.world.level.block.ChestBlock.TYPE)
+                && state.getValue(net.minecraft.world.level.block.ChestBlock.TYPE)
+                    != net.minecraft.world.level.block.state.properties.ChestType.SINGLE) {
+                net.minecraft.core.Direction connected = net.minecraft.world.level.block.ChestBlock.getConnectedDirection(state);
+                int dx = connected.getStepX();
+                int dz = connected.getStepZ();
+                if (dx < 0) minX += dx; else maxX += dx;
+                if (dz < 0) minZ += dz; else maxZ += dz;
+            }
         } else if (blockEntity instanceof BannerBlockEntity) {
             minY -= 1.0;
             maxY += 1.0;
         } else if (blockEntity instanceof EnchantingTableBlockEntity) {
             maxY += 0.85;
         } else if (blockEntity instanceof ShulkerBoxBlockEntity) {
-            minX -= 0.5;
-            minY -= 0.5;
-            minZ -= 0.5;
-            maxX += 0.5;
-            maxY += 0.5;
-            maxZ += 0.5;
+            minX -= 0.25;
+            minY -= 0.25;
+            minZ -= 0.25;
+            maxX += 0.25;
+            maxY += 0.25;
+            maxZ += 0.25;
         }
 
         double safeR = cfg.culling.closeSafetyRadius;
@@ -482,7 +495,14 @@ public final class AsyncOcclusionManager {
         return false;
     }
 
-    private static void enqueueEntity(int id, AABB box) {
+    private static void enqueueEntity(
+        int id,
+        double minX, double minY, double minZ,
+        double maxX, double maxY, double maxZ
+    ) {
+        if (IN_FLIGHT_ENTITIES.size() > MAX_PENDING_TASKS) {
+            IN_FLIGHT_ENTITIES.clear();
+        }
         if (!IN_FLIGHT_ENTITIES.add(id)) {
             return;
         }
@@ -495,8 +515,8 @@ public final class AsyncOcclusionManager {
             KIND_ENTITY,
             id,
             0L,
-            box.minX, box.minY, box.minZ,
-            box.maxX, box.maxY, box.maxZ,
+            minX, minY, minZ,
+            maxX, maxY, maxZ,
             currentSnapshot.generation()
         ));
     }
@@ -506,6 +526,9 @@ public final class AsyncOcclusionManager {
         double minX, double minY, double minZ,
         double maxX, double maxY, double maxZ
     ) {
+        if (IN_FLIGHT_BLOCK_ENTITIES.size() > MAX_PENDING_TASKS) {
+            IN_FLIGHT_BLOCK_ENTITIES.clear();
+        }
         if (!IN_FLIGHT_BLOCK_ENTITIES.add(key)) {
             return;
         }

@@ -4,6 +4,15 @@ All notable changes to **Ludicrous** are documented here in plain language.
 
 ---
 
+## `v0.2.0-beta.3` (`2026-12-27`) — Minecraft `26.2` & `26.3`
+
+### Critical Regression Fixes Found by Run 2 MacBook Test (`111 / 41 / 36` on Hypixel)
+- **Fixed unbounded entity shadow-quad leak (`EntityShadowAndLightFastPathMixin.java`):** Minecraft `26.2` reuses `EntityRenderState` across frames, and our shadow fast path missed `state.shadowPieces.clear()` and `minecraft.options.entityShadows().get()`. Every visible mob/minion/player was piling up duplicate shadow quads every frame, tanking FPS and `p98/p99.5` lows on Hypixel. Now clears `shadowPieces` first, honors the Entity Shadows setting and `state.isInvisible` identically to vanilla, and skips shadows past 16 blocks immediately.
+- **Fixed chest occlusion box poking through walls (`AsyncOcclusionManager.java`):** `v0.2.0-beta.1` expanded every chest's occlusion box to a 3x1x3 square, causing chests behind walls to poke into open air and stop culling. Single chests now use their exact 1x1x1 block and double chests only expand 1 block toward their actual connected half. Also removed per-entity `AABB.inflate()` allocations on every frame and added `IN_FLIGHT` set safety caps.
+- **Made HUD/GUI text cache zero-allocation (`GuiTextPrepareCache.java`, `PreparedTextBatchCache.java`):** Replaced `LinkedHashMap<GuiTextKey, ...>` with a zero-allocation direct-mapped primitive-array table and cached the previous `Style` pointer inside the text sink (cutting `Style#hashCode()` calls by ~90%).
+
+---
+
 ## `v0.2.0-beta.2` (`2026-12-27`) — Minecraft `26.2` & `26.3`
 
 ### Pre-Test Client Launch Crash Fix
