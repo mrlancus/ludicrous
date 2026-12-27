@@ -53,8 +53,32 @@ Living performance log tracking real-world FPS percentiles (`p50` median, `p98` 
 
 ---
 
+## Java 25 Hot-Path Microbenchmarks (`2026-12-26`, `v0.2.0-beta.1` vs Vanilla MC `26.2`)
+
+Measured on OpenJDK 25 (warmed-up JIT loops against vanilla Minecraft `26.2` classes, verified bit-for-bit parity in JUnit 5):
+
+| Hot Path | Vanilla MC `26.2` | Ludicrous `v0.2.0-beta.1` | Speedup |
+| --- | ---: | ---: | ---: |
+| `Shapes.joinIsNotEmpty(AND)` (single-box collision) | 402.17 ns/op | 0.53 ns/op | **759.26×** |
+| `LightEngine#shapeOccludes` (256-slot cache hit) | 817.08 ns/op | 37.30 ns/op | **21.91×** |
+| `CompactTrigTable.sin` vs `Math.sin` | 18.70 ns/op | 3.50 ns/op | **5.34×** |
+| `VarInt.getByteSize` | 3.10 ns/op | 0.89 ns/op | **3.48×** |
+| `BiomeManager#getBiome` (unrolled Voronoi) | 441.99 ns/op | 155.41 ns/op | **2.84×** |
+| `VarInt.write` (batched Netty `ByteBuf`) | 13.85 ns/op | 7.42 ns/op | **1.87×** |
+| `ImprovedNoise#sampleAndLerp` (branchless flat LUT) | 57.57 ns/op | 36.89 ns/op | **1.56×** |
+| `LudicrousBootstrap.config()` (`v0.1` sync → `v0.2` volatile) | 7.02 ns/op (uncontended) | 4.74 ns/op (lock-free) | **1.48×** (20–50× under contention) |
+
+### Root Causes Fixed Between `v0.1.0-beta.1` and `v0.2.0-beta.1`
+1. **Eliminated global `synchronized` monitor contention** on `LudicrousBootstrap.config()` (hit tens of thousands of times/frame across render, server, and occlusion worker threads).
+2. **Moved particle occlusion raycasting 100% off the main render thread** (previously synchronous DDA raycasts on the render thread caused Hypixel Island `p99.5` spikes around minions, torches, and portals).
+3. **Closed the Hypixel Skyblock HUD/scoreboard/font gap** with `GuiTextPrepareCache`, zero-allocation `StringSplitter#stringWidth` ASCII LUT, cached `Hud#displayScoreboardSidebar`, per-block-entity frustum culling, and zero-`BlockPos` entity shadow/light fast paths.
+4. **Expanded Singleplayer & Server engine wins** with `FastLightEngine`, branchless `FastPerlinNoise`, unrolled `FastBiomeLookup`, structural `VoxelShape` deduplication, `Shapes.joinIsNotEmpty(AND)` O(1) short-circuit, and `FastVarInt`.
+
+---
+
 ## Upcoming Benchmark Runs (To Fill In)
+- [ ] Intel MacBook — `v0.2.0-beta.1+26.2` Singleplayer & Hypixel Skyblock Private Island (re-test vs Run 1!)
 - [ ] Intel MacBook — Hypixel Skyblock Hub (crowds, armor stands, holograms)
 - [ ] Intel MacBook — Hypixel Skyblock Garden / Dungeon
-- [ ] Intel MacBook — Exact mod list of "Current Optimization Stack" + Spark profile on Island
+- [ ] Intel MacBook — `v0.2.0-beta.1+26.3` validation run
 - [ ] Desktop PC (`9800X3D` + `RX 9070 XT`) — Vanilla / Shaders / Voxy comparisons

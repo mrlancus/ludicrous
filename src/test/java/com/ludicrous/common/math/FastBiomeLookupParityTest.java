@@ -19,7 +19,11 @@ class FastBiomeLookupParityTest {
     void selectCornerIndexMatchesVanillaBiomeManagerAcross100000Samples() {
         Random rng = new Random(0xB10E5EEDL);
         int[] recorded = new int[3];
+        //? if >=26.3 {
+        /*net.minecraft.world.level.biome.BiomeResolver captureSource = (qx, qy, qz) -> {*/
+        //?} else {
         BiomeManager.NoiseBiomeSource captureSource = (qx, qy, qz) -> {
+        //?}
             recorded[0] = qx;
             recorded[1] = qy;
             recorded[2] = qz;

@@ -1,5 +1,6 @@
 package com.ludicrous.mixin.client.hypixel.hologram;
 
+//? if <26.3 {
 import com.ludicrous.client.hypixel.HologramTextCache;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.feature.NameTagFeatureRenderer;
@@ -12,6 +13,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * Caches laid-out {@link Font.PreparedText} glyph geometry in {@link NameTagFeatureRenderer#prepareText}
  * so unchanged floating nametags and Hypixel Skyblock holograms skip redundant glyph shaping every frame.
+ * On Minecraft 26.3+, nametags are unified into {@code TextFeatureRenderer} and handled by
+ * {@code TextFeatureBatchCacheMixin}.
  */
 @Mixin(NameTagFeatureRenderer.class)
 public final class HologramTextCacheMixin {
@@ -40,3 +43,4 @@ public final class HologramTextCacheMixin {
         }
     }
 }
+//?}

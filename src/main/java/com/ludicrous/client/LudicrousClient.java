@@ -5,8 +5,13 @@ import com.ludicrous.bootstrap.LudicrousBootstrap;
 import com.ludicrous.client.culling.AsyncOcclusionManager;
 import com.ludicrous.client.render.StaticBlockEntityCache;
 import com.ludicrous.config.LudicrousConfig;
+//? if >=26.3 {
+/*import com.mojang.renderpearl.api.device.DeviceInfo;
+import com.mojang.renderpearl.api.device.GpuDevice;*/
+//?} else {
 import com.mojang.blaze3d.systems.DeviceInfo;
 import com.mojang.blaze3d.systems.GpuDevice;
+//?}
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.ChatFormatting;

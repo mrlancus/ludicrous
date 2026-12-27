@@ -19,13 +19,21 @@ public final class TextFeatureBatchCacheMixin {
     private static final PreparedTextBatchCache LUDICROUS_TEXT_CACHE = new PreparedTextBatchCache(1024);
 
     @Redirect(
+        //? if >=26.3 {
+        /*method = "renderText",*/
+        //?} else {
         method = "buildGroup",
+        //?}
         at = @At(
             value = "INVOKE",
             target = "Lnet/minecraft/client/gui/Font;prepareText(Lnet/minecraft/util/FormattedCharSequence;FFIZZI)Lnet/minecraft/client/gui/Font$PreparedText;"
         )
     )
+    //? if >=26.3 {
+    /*private static Font.PreparedText ludicrous$cachePreparedWorldText(*/
+    //?} else {
     private Font.PreparedText ludicrous$cachePreparedWorldText(
+    //?}
         Font font,
         FormattedCharSequence text,
         float x,

@@ -57,8 +57,8 @@ public abstract class StaticChestFastPathMixin {
         if (!cfg.general.masterEnabled || !cfg.render.staticBlockEntityFastPath) {
             return;
         }
-        // Only fast-path completely closed chests; opening/closing chests fall through to vanilla
-        if (state == null || state.open != 0.0f) {
+        // Only fast-path completely closed, undamaged chests; opening/closing/breaking chests fall through to vanilla
+        if (state == null || state.open != 0.0f || state.breakProgress != null) {
             return;
         }
 
@@ -67,6 +67,19 @@ public abstract class StaticChestFastPathMixin {
 
         SpriteId spriteId = Sheets.chooseSprite(state.material, state.type);
         ChestModel model = this.models.select(state.type);
+        //? if >=26.3 {
+        /*collector.submitModel(
+            model,
+            StaticBlockEntityCache.CLOSED_CHEST_OPENNESS,
+            poseStack,
+            state.lightCoords,
+            OverlayTexture.NO_OVERLAY,
+            -1,
+            spriteId,
+            this.sprites,
+            0
+        );*/
+        //?} else {
         collector.submitModel(
             model,
             StaticBlockEntityCache.CLOSED_CHEST_OPENNESS,
@@ -77,8 +90,9 @@ public abstract class StaticChestFastPathMixin {
             spriteId,
             this.sprites,
             0,
-            state.breakProgress
+            null
         );
+        //?}
         poseStack.popPose();
         LudicrousBootstrap.metrics().recordStaticBlockEntityFastPath();
         ci.cancel();

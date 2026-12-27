@@ -4,7 +4,7 @@ plugins {
 }
 
 val modVersion = property("mod_version") as String
-val minecraftVersion = property("minecraft_version") as String
+val minecraftVersion = stonecutter.current.version
 val loaderVersion = property("loader_version") as String
 val modmenuVersion = property("modmenu_version") as String
 val archivesBaseName = property("archives_base_name") as String
@@ -17,15 +17,22 @@ base {
 }
 
 loom {
-    accessWidenerPath.set(file("src/main/resources/ludicrous.accesswidener"))
+    accessWidenerPath.set(rootProject.file("src/main/resources/ludicrous.accesswidener"))
 }
 
 repositories {
+    exclusiveContent {
+        forRepository {
+            maven("https://maven.terraformersmc.com/releases/") {
+                name = "TerraformersMC"
+            }
+        }
+        filter {
+            includeGroup("com.terraformersmc")
+        }
+    }
     maven("https://maven.fabricmc.net/") {
         name = "Fabric"
-    }
-    maven("https://maven.terraformersmc.com/releases/") {
-        name = "TerraformersMC"
     }
     mavenCentral()
 }
@@ -61,20 +68,30 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 tasks.processResources {
+    val is263Plus = stonecutter.eval(minecraftVersion, ">=26.3")
     val expandProps = mapOf(
         "version" to project.version.toString(),
         "minecraft_version" to minecraftVersion,
         "loader_version" to loaderVersion
     )
     inputs.properties(expandProps)
+    inputs.property("is263Plus", is263Plus)
 
     filesMatching("fabric.mod.json") {
         expand(expandProps)
     }
+
+    if (is263Plus) {
+        filesMatching("ludicrous.mixins.json") {
+            filter { line ->
+                if (line.contains("\"client.hypixel.hologram.HologramTextCacheMixin\"")) null else line
+            }
+        }
+    }
 }
 
 tasks.jar {
-    from("LICENSE") {
+    from(rootProject.file("LICENSE")) {
         rename { "${it}_${archivesBaseName}" }
     }
 }

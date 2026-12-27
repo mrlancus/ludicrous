@@ -33,7 +33,11 @@ public final class BackgroundFpsThrottleMixin {
         }
 
         boolean focused = window.isFocused();
+        //? if >=26.3 {
+        /*boolean minimized = window.isIconified();*/
+        //?} else {
         boolean minimized = window.isIconified() || window.isMinimized();
+        //?}
         LudicrousConfig cfg = LudicrousBootstrap.config();
 
         int capped = BackgroundFpsController.evaluateLimit(vanillaLimit, focused, minimized, cfg);
