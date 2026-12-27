@@ -45,6 +45,7 @@ To launch dev environments for a specific Minecraft version:
 
 ## Documentation & Standards
 
+- [**Changelog (`CHANGELOG.md`)**](CHANGELOG.md) — Plain-English record of every bug fix, optimization, and version update.
 - [**Benchmarks (`docs/BENCHMARKS.md`)**](docs/BENCHMARKS.md) — Real-world FPS percentile comparisons (`p50`, `p98`, `p99.5`) and Java 25 hot-path microbenchmarks across hardware profiles and releases.
 - [**Naming Conventions & Project Standards (`docs/NAMING_CONVENTIONS.md`)**](docs/NAMING_CONVENTIONS.md) — Canonical naming rules for versions, tags, JAR filenames, packages, mixins (`ludicrous$` prefixes), config keys, threads, localization, and Git commits.
 - [**v1 Implementation Plan (`docs/V1_IMPLEMENTATION_PLAN.md`)**](docs/V1_IMPLEMENTATION_PLAN.md) — Exact Fabric toolchain, minimal runtime dependencies, repository layout, and Intel Mac–first milestones.
