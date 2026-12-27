@@ -34,7 +34,7 @@ public final class RenderTypeGroupFastLookupMixin {
     )
     private int ludicrous$fastIndexOfPreparedRenderType(List<PreparedRenderType> drawRenderTypes, Object target) {
         int size = drawRenderTypes.size();
-        if (size < 6 || !LudicrousBootstrap.isMasterEnabled() || !(target instanceof PreparedRenderType prepared)) {
+        if (size < 6 || !LudicrousBootstrap.immediateBatchingActive || !(target instanceof PreparedRenderType prepared)) {
             return drawRenderTypes.indexOf(target);
         }
         Object2IntOpenHashMap<PreparedRenderType> map = this.ludicrous$drawIndexMap;
@@ -45,6 +45,12 @@ public final class RenderTypeGroupFastLookupMixin {
                 map.putIfAbsent(drawRenderTypes.get(i), i);
             }
             this.ludicrous$drawIndexMap = map;
+            this.ludicrous$indexedCount = size;
+        } else if (this.ludicrous$indexedCount > size) {
+            map.clear();
+            for (int i = 0; i < size; i++) {
+                map.putIfAbsent(drawRenderTypes.get(i), i);
+            }
             this.ludicrous$indexedCount = size;
         } else if (this.ludicrous$indexedCount < size) {
             for (int i = this.ludicrous$indexedCount; i < size; i++) {

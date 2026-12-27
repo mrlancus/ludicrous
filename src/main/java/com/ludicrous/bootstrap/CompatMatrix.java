@@ -23,12 +23,14 @@ public final class CompatMatrix {
         private final Map<OptimizationModule, List<String>> yieldedModules;
         private final boolean createOrFlywheelLoaded;
         private final boolean sodiumLoaded;
+        private final boolean entityModelRenderModLoaded;
 
         public CompatReport(
             List<CompanionMod> detectedCompanions,
             Map<OptimizationModule, List<String>> yieldedModules,
             boolean createOrFlywheelLoaded,
-            boolean sodiumLoaded
+            boolean sodiumLoaded,
+            boolean entityModelRenderModLoaded
         ) {
             this.detectedCompanions = List.copyOf(detectedCompanions);
             Map<OptimizationModule, List<String>> immutableYields = new EnumMap<>(OptimizationModule.class);
@@ -38,6 +40,7 @@ public final class CompatMatrix {
             this.yieldedModules = Collections.unmodifiableMap(immutableYields);
             this.createOrFlywheelLoaded = createOrFlywheelLoaded;
             this.sodiumLoaded = sodiumLoaded;
+            this.entityModelRenderModLoaded = entityModelRenderModLoaded;
         }
 
         public List<CompanionMod> detectedCompanions() {
@@ -54,6 +57,10 @@ public final class CompatMatrix {
 
         public boolean isSodiumLoaded() {
             return sodiumLoaded;
+        }
+
+        public boolean isEntityModelRenderModLoaded() {
+            return entityModelRenderModLoaded;
         }
 
         public boolean isYielded(OptimizationModule module) {
@@ -132,7 +139,8 @@ public final class CompatMatrix {
             List.of(
                 OptimizationModule.FAST_LIGHT_ENGINE,
                 OptimizationModule.FAST_VOXEL_SHAPE_MATH,
-                OptimizationModule.POI_LOOKUP_CACHE
+                OptimizationModule.POI_LOOKUP_CACHE,
+                OptimizationModule.CHUNK_SLICE_COLLISION_BROADPHASE
             )
         ),
         new YieldRule(
@@ -220,6 +228,10 @@ public final class CompatMatrix {
 
         boolean createOrFlywheel = mods.contains("create") || mods.contains("flywheel");
         boolean sodium = mods.contains("sodium");
-        return new CompatReport(detectedCompanions, yields, createOrFlywheel, sodium);
+        boolean entityModelRenderMod = sodium
+            || mods.contains("iris")
+            || mods.contains("entity_model_features")
+            || mods.contains("entity-model-features");
+        return new CompatReport(detectedCompanions, yields, createOrFlywheel, sodium, entityModelRenderMod);
     }
 }

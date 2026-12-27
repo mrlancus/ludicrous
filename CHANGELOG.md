@@ -4,6 +4,20 @@ All notable changes to **Ludicrous** are documented here in plain language.
 
 ---
 
+## `v0.2.0-beta.6` (`2026-12-27`) — Minecraft `26.2` & `26.3`
+
+### Post-`beta.5` Mod-Compatibility, Safety & Live-Toggle Audit
+Audited every newly added `beta.5` mixin against Minecraft `26.2`/`26.3` bytecode and Sodium/Iris/EMF/Moonrise compatibility, fixing 7 real edge cases:
+- **Sodium / Iris / EMF compatibility (`CompatMatrix.java`, `LudicrousMixinPlugin.java`):** `ModelPartCubeFastCompileMixin` now automatically yields when Sodium, Iris, or Entity Model Features (EMF) is installed so Sodium's direct-memory entity renderer and Iris/EMF cube hooks run completely unblocked.
+- **Removed all 5 `@Overwrite`s (`ZeroAllocVertexConsumerMixin.java`, `ShadowFeatureFastVertexMixin.java`):** Replaced `@Overwrite` on `VertexConsumer` and `ShadowFeatureRenderer` with cancellable `@Inject(HEAD)` handlers gated on `entityShadowFastPathActive` — eliminates hard mixin conflicts with other rendering mods and lets F9 live-pause and Mod Menu toggle them cleanly.
+- **Moonrise collision auto-yield (`CompatMatrix.java`):** Added `CHUNK_SLICE_COLLISION_BROADPHASE` to Moonrise's yield rule so `FastEntitySectionStorageMixin`, `FastBlockCollisionsMixin`, and `FastEntityCollideShapesMixin` cleanly yield to Moonrise as documented.
+- **Particle camera-rotation safety (`FastSingleQuadParticleMixin.java`):** Always copies `camera.rotation()` into a scratch `Quaternionf` instead of passing the live `Camera` quaternion directly, and resets the scratch quaternion to identity before calling custom `FacingCameraMode` implementations.
+- **Complete Mod Menu live toggle coverage (`LudicrousBootstrap.java`, `FastQuadParticleRenderMixin.java`, `FastSingleQuadParticleMixin.java`, `FastParticleLightMixin.java`, `RenderTypeGroupFastLookupMixin.java`, `ZeroAllocRandomTickMixin.java`):** All new particle, batching, and random-tick mixins now check their specific per-module flags (not just the master switch), and `RenderTypeGroupFastLookupMixin` defensively rebuilds its index map if a render-type list ever shrinks.
+- **Off-thread mod safety (`ModelPartFastRenderMixin.java`, `FastSingleQuadParticleMixin.java`, `FastParticleLightMixin.java`, `GlyphRenderStateFastPathMixin.java`):** Guarded static scratch `Quaternionf`/`Matrix4f`/`BlockPos` objects with `RenderSystem.isOnRenderThread()` so mods calling render helpers off-thread can never race.
+- **Modded air & custom `CollisionContext` safety (`FastBlockCollisionsMixin.java`, `ClientAnimateTickFastPathMixin.java`):** Restricted air fast-skips to exact vanilla air states (`AIR`, `CAVE_AIR`, `VOID_AIR`) and vanilla `CollisionContext` instances so modded air blocks and custom collision contexts keep 100% parity.
+
+---
+
 ## `v0.2.0-beta.5` (`2026-12-27`) — Minecraft `26.2` & `26.3`
 
 ### Second Full Adversarial Audit + 10 Major Zero-Allocation & Algorithmic Upgrades

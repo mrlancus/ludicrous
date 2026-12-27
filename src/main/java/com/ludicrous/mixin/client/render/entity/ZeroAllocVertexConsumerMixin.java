@@ -1,5 +1,6 @@
 package com.ludicrous.mixin.client.render.entity;
 
+import com.ludicrous.bootstrap.LudicrousBootstrap;
 import com.ludicrous.client.render.PoseNormalView;
 import com.ludicrous.client.render.VertexMatrixMath;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -13,7 +14,10 @@ import org.joml.Matrix4fc;
 import org.joml.Matrix3x2fc;
 import org.joml.Vector3fc;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Overwrite;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Eliminates millions of short-lived {@code new Vector3f()} and {@code new Vector2f()} heap
@@ -21,17 +25,23 @@ import org.spongepowered.asm.mixin.Overwrite;
  * ({@code addVertex(Matrix4fc)}, {@code addVertexWith2DPose}, {@code putBakedQuad}, and
  * {@code setNormal(PoseStack.Pose)}).
  *
- * <p>Uses pure scalar math (100% thread-safe, zero allocations, Blaze3D-only, bit/ULP-identical
- * to JOML {@code transformPosition} / {@code transformNormal}).
+ * <p>Uses cancellable {@code @Inject(HEAD)} handlers gated on {@link LudicrousBootstrap#entityShadowFastPathActive}
+ * instead of {@code @Overwrite} so F9 live toggling works cleanly and other mods injecting into
+ * {@link VertexConsumer} never conflict. Pure scalar math (100% thread-safe, zero allocations,
+ * Blaze3D-only, bit/ULP-identical to JOML).
  */
 @Mixin(VertexConsumer.class)
 public interface ZeroAllocVertexConsumerMixin {
-    /**
-     * @author Ludicrous
-     * @reason Eliminate 5x Vector3f heap allocations per baked item/block quad without changing vertex output.
-     */
-    @Overwrite
-    default void putBakedQuad(PoseStack.Pose pose, BakedQuad quad, QuadInstance instance) {
+    @Inject(method = "putBakedQuad", at = @At("HEAD"), cancellable = true)
+    private void ludicrous$zeroAllocPutBakedQuad(
+        PoseStack.Pose pose,
+        BakedQuad quad,
+        QuadInstance instance,
+        CallbackInfo ci
+    ) {
+        if (!LudicrousBootstrap.entityShadowFastPathActive) {
+            return;
+        }
         VertexConsumer self = (VertexConsumer) this;
         Matrix4f matrix = pose.pose();
         Vector3fc normalVec = quad.direction().getUnitVec3f();
@@ -65,40 +75,67 @@ public interface ZeroAllocVertexConsumerMixin {
             float v = UVPair.unpackV(packedUv);
             self.addVertex(tx, ty, tz, vertexColor, u, v, overlay, light, nx, ny, nz);
         }
+        ci.cancel();
     }
 
-    /**
-     * @author Ludicrous
-     * @reason Eliminate new Vector3f() allocation on every transformed vertex (text, HUD, entities, items).
-     */
-    @Overwrite
-    default VertexConsumer addVertex(Matrix4fc pose, float x, float y, float z) {
-        return ((VertexConsumer) this).addVertex(
+    @Inject(
+        method = "addVertex(Lorg/joml/Matrix4fc;FFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;",
+        at = @At("HEAD"),
+        cancellable = true
+    )
+    private void ludicrous$zeroAllocAddVertexMatrix4fc(
+        Matrix4fc pose,
+        float x,
+        float y,
+        float z,
+        CallbackInfoReturnable<VertexConsumer> cir
+    ) {
+        if (!LudicrousBootstrap.entityShadowFastPathActive) {
+            return;
+        }
+        cir.setReturnValue(((VertexConsumer) this).addVertex(
             VertexMatrixMath.transformPosX(pose, x, y, z),
             VertexMatrixMath.transformPosY(pose, x, y, z),
             VertexMatrixMath.transformPosZ(pose, x, y, z)
-        );
+        ));
     }
 
-    /**
-     * @author Ludicrous
-     * @reason Eliminate new Vector2f() allocation on every 2D GUI quad vertex.
-     */
-    @Overwrite
-    default VertexConsumer addVertexWith2DPose(Matrix3x2fc pose, float x, float y) {
-        return ((VertexConsumer) this).addVertex(
+    @Inject(
+        method = "addVertexWith2DPose(Lorg/joml/Matrix3x2fc;FF)Lcom/mojang/blaze3d/vertex/VertexConsumer;",
+        at = @At("HEAD"),
+        cancellable = true
+    )
+    private void ludicrous$zeroAllocAddVertexWith2DPose(
+        Matrix3x2fc pose,
+        float x,
+        float y,
+        CallbackInfoReturnable<VertexConsumer> cir
+    ) {
+        if (!LudicrousBootstrap.entityShadowFastPathActive) {
+            return;
+        }
+        cir.setReturnValue(((VertexConsumer) this).addVertex(
             VertexMatrixMath.transform2DX(pose, x, y),
             VertexMatrixMath.transform2DY(pose, x, y),
             0.0F
-        );
+        ));
     }
 
-    /**
-     * @author Ludicrous
-     * @reason Eliminate new Vector3f() allocation on every transformed vertex normal.
-     */
-    @Overwrite
-    default VertexConsumer setNormal(PoseStack.Pose pose, float x, float y, float z) {
+    @Inject(
+        method = "setNormal(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;FFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;",
+        at = @At("HEAD"),
+        cancellable = true
+    )
+    private void ludicrous$zeroAllocSetNormalPose(
+        PoseStack.Pose pose,
+        float x,
+        float y,
+        float z,
+        CallbackInfoReturnable<VertexConsumer> cir
+    ) {
+        if (!LudicrousBootstrap.entityShadowFastPathActive) {
+            return;
+        }
         Matrix3f normalMat = pose.normal();
         float nx = VertexMatrixMath.transformNormalX(normalMat, x, y, z);
         float ny = VertexMatrixMath.transformNormalY(normalMat, x, y, z);
@@ -109,6 +146,6 @@ public interface ZeroAllocVertexConsumerMixin {
             ny *= invLen;
             nz *= invLen;
         }
-        return ((VertexConsumer) this).setNormal(nx, ny, nz);
+        cir.setReturnValue(((VertexConsumer) this).setNormal(nx, ny, nz));
     }
 }

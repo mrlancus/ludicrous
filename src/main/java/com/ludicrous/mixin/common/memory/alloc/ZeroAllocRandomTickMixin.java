@@ -36,7 +36,7 @@ public abstract class ZeroAllocRandomTickMixin {
         cancellable = true
     )
     private void ludicrous$zeroAllocRandomTickBlocks(LevelChunk chunk, int tickSpeed, CallbackInfo ci) {
-        if (!LudicrousBootstrap.isMasterEnabled() || !LudicrousBootstrap.config().memory.hotPathAllocationCuts) {
+        if (!LudicrousBootstrap.hotPathAllocCutsActive) {
             return;
         }
         ProfilerFiller profiler = Profiler.get();

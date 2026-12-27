@@ -3,11 +3,13 @@ package com.ludicrous.mixin.client.render.gui;
 import com.ludicrous.bootstrap.LudicrousBootstrap;
 import com.ludicrous.client.LudicrousClient;
 import com.ludicrous.client.render.GlyphTextureSetupCache;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.gui.font.TextRenderable;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.state.gui.GlyphRenderState;
 import org.joml.Matrix3x2fc;
+import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -43,8 +45,9 @@ public final class GlyphRenderStateFastPathMixin {
         if (!LudicrousBootstrap.guiTextCacheActive) {
             return;
         }
-        GlyphTextureSetupCache.SCRATCH_MATRIX.identity().mul(this.pose);
-        this.renderable.render(GlyphTextureSetupCache.SCRATCH_MATRIX, vertexConsumer, 15728880, true);
+        Matrix4f scratch = RenderSystem.isOnRenderThread() ? GlyphTextureSetupCache.SCRATCH_MATRIX : new Matrix4f();
+        scratch.identity().mul(this.pose);
+        this.renderable.render(scratch, vertexConsumer, 15728880, true);
         ci.cancel();
     }
 

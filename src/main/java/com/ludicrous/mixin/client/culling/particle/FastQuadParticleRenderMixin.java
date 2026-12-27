@@ -58,7 +58,7 @@ public final class FastQuadParticleRenderMixin {
         int lightCoords,
         CallbackInfo ci
     ) {
-        if (!LudicrousBootstrap.isMasterEnabled()) {
+        if (!LudicrousBootstrap.particleOcclusionActive) {
             return;
         }
         float rx;

@@ -12,6 +12,7 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.EntityCollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
@@ -30,9 +31,10 @@ import java.util.function.BiFunction;
 /**
  * Eliminates eager {@code Shapes.create(box)} allocations (unused for >95% of air/full-cube blocks)
  * and per-block {@code LevelChunk#getBlockState} dispatch overhead inside {@link net.minecraft.world.level.BlockCollisions}
- * by caching the active {@link LevelChunkSection} and fast-skipping air sections/blocks.
+ * by caching the active {@link LevelChunkSection} and fast-skipping vanilla air blocks.
  *
- * <p>100% vanilla collision parity. Auto-yields if Lithium or Moonrise is installed.
+ * <p>Preserves custom modded {@link CollisionContext} subclasses and modded air blocks with custom
+ * collision shapes. 100% vanilla collision parity. Auto-yields if Lithium or Moonrise is installed.
  */
 @Mixin(net.minecraft.world.level.BlockCollisions.class)
 public abstract class FastBlockCollisionsMixin<T> {
@@ -96,6 +98,10 @@ public abstract class FastBlockCollisionsMixin<T> {
             return;
         }
 
+        boolean vanillaContext = this.context.getClass() == EntityCollisionContext.class
+            || this.context == CollisionContext.empty()
+            || this.context == CollisionContext.emptyWithFluidCollisions();
+
         while (this.cursor.advance()) {
             int x = this.cursor.nextX();
             int y = this.cursor.nextY();
@@ -126,18 +132,18 @@ public abstract class FastBlockCollisionsMixin<T> {
                     this.ludicrous$lastSectionIdx = secIdx;
                     this.ludicrous$lastSection = section;
                 }
-                if (section == null || section.hasOnlyAir()) {
+                if (section == null || (vanillaContext && section.hasOnlyAir())) {
                     continue;
                 }
                 blockState = section.getBlockState(x & 15, y & 15, z & 15);
-                if (blockState.isAir()) {
+                if (vanillaContext && ludicrous$isVanillaAir(blockState)) {
                     continue;
                 }
                 this.pos.set(x, y, z);
             } else {
                 this.pos.set(x, y, z);
                 blockState = chunk.getBlockState(this.pos);
-                if (blockState.isAir()) {
+                if (vanillaContext && ludicrous$isVanillaAir(blockState)) {
                     continue;
                 }
             }
@@ -170,5 +176,12 @@ public abstract class FastBlockCollisionsMixin<T> {
 
         // Cursor is exhausted: fall through to vanilla computeNext(), whose cursor.advance() is false
         // and immediately returns endOfData() without ever reading this.entityShape.
+    }
+
+    @Unique
+    private static boolean ludicrous$isVanillaAir(BlockState state) {
+        return state == Blocks.AIR.defaultBlockState()
+            || state == Blocks.CAVE_AIR.defaultBlockState()
+            || state == Blocks.VOID_AIR.defaultBlockState();
     }
 }

@@ -52,6 +52,15 @@ public final class LudicrousMixinPlugin implements IMixinConfigPlugin {
             return false;
         }
         if (LudicrousBootstrap.config().general.autoCompatYielding
+            && mixinClassName.endsWith(".ModelPartCubeFastCompileMixin")
+            && LudicrousBootstrap.compatReport().isEntityModelRenderModLoaded()) {
+            LudicrousConstants.LOGGER.info(
+                "Skipping mixin {} — Auto-yielded to Sodium/Iris/EMF entity model cube pipeline",
+                mixinClassName
+            );
+            return false;
+        }
+        if (LudicrousBootstrap.config().general.autoCompatYielding
             && LudicrousBootstrap.compatReport().isYielded(module)) {
             LudicrousConstants.LOGGER.info(
                 "Skipping mixin {} ({}) — {}",

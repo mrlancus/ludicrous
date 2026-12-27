@@ -174,6 +174,18 @@ class AuditRegressionTest {
         assertTrue(report.isYielded(OptimizationModule.BLOCKSTATE_TABLE_DEDUP));
         assertTrue(report.isYielded(OptimizationModule.FAST_LIGHT_ENGINE));
         assertTrue(report.isYielded(OptimizationModule.FAST_VOXEL_SHAPE_MATH));
+        assertTrue(report.isYielded(OptimizationModule.CHUNK_SLICE_COLLISION_BROADPHASE));
+
+        CompatMatrix.CompatReport moonriseOnly = CompatMatrix.evaluate(Set.of("moonrise"));
+        assertTrue(moonriseOnly.isYielded(OptimizationModule.CHUNK_SLICE_COLLISION_BROADPHASE));
+    }
+
+    @Test
+    void compatMatrixDetectsSodiumIrisAndEmfForModelCubeYielding() {
+        assertFalse(CompatMatrix.evaluate(Set.of()).isEntityModelRenderModLoaded());
+        assertTrue(CompatMatrix.evaluate(Set.of("sodium")).isEntityModelRenderModLoaded());
+        assertTrue(CompatMatrix.evaluate(Set.of("iris")).isEntityModelRenderModLoaded());
+        assertTrue(CompatMatrix.evaluate(Set.of("entity_model_features")).isEntityModelRenderModLoaded());
     }
 
     @Test
@@ -196,6 +208,8 @@ class AuditRegressionTest {
         assertFalse(LudicrousBootstrap.isMasterEnabled());
         assertFalse(LudicrousBootstrap.fastLightActive);
         assertFalse(LudicrousBootstrap.guiTextCacheActive);
+        assertFalse(LudicrousBootstrap.immediateBatchingActive);
+        assertFalse(LudicrousBootstrap.hotPathAllocCutsActive);
         // Disk config flag MUST stay true so restarting Minecraft does not leave Ludicrous disabled!
         assertTrue(LudicrousBootstrap.config().general.masterEnabled);
 

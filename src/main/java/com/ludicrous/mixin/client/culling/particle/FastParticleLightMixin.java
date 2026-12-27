@@ -1,6 +1,7 @@
 package com.ludicrous.mixin.client.culling.particle;
 
 import com.ludicrous.bootstrap.LudicrousBootstrap;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.core.BlockPos;
@@ -35,15 +36,20 @@ public abstract class FastParticleLightMixin {
 
     @Inject(method = "getLightCoords", at = @At("HEAD"), cancellable = true)
     private void ludicrous$zeroAllocParticleLight(float partialTick, CallbackInfoReturnable<Integer> cir) {
-        if (!LudicrousBootstrap.isMasterEnabled()) {
+        if (!LudicrousBootstrap.particleOcclusionActive) {
             return;
         }
         int bx = Mth.floor(this.x);
         int by = Mth.floor(this.y);
         int bz = Mth.floor(this.z);
         if (this.level.getChunkSource().getChunkNow(bx >> 4, bz >> 4) != null) {
-            BlockPos.MutableBlockPos pos = LUDICROUS_LIGHT_POS;
-            pos.set(bx, by, bz);
+            BlockPos pos;
+            if (RenderSystem.isOnRenderThread()) {
+                LUDICROUS_LIGHT_POS.set(bx, by, bz);
+                pos = LUDICROUS_LIGHT_POS;
+            } else {
+                pos = new BlockPos(bx, by, bz);
+            }
             cir.setReturnValue(LightCoordsUtil.getLightCoords(this.level, pos));
         } else {
             cir.setReturnValue(15728640);

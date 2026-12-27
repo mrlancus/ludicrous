@@ -102,7 +102,9 @@ public abstract class ClientAnimateTickFastPathMixin {
         }
 
         BlockState state = section.getBlockState(x & 15, y & 15, z & 15);
-        if (state.isAir()) {
+        if (state == net.minecraft.world.level.block.Blocks.AIR.defaultBlockState()
+            || state == net.minecraft.world.level.block.Blocks.CAVE_AIR.defaultBlockState()
+            || state == net.minecraft.world.level.block.Blocks.VOID_AIR.defaultBlockState()) {
             ludicrous$spawnAmbientParticlesInSection(self, section, x, y, z, levelRandom, mutablePos);
             ci.cancel();
             return;

@@ -1,6 +1,7 @@
 package com.ludicrous.mixin.client.culling.particle;
 
 import com.ludicrous.bootstrap.LudicrousBootstrap;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Camera;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
@@ -15,8 +16,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Eliminates {@code new Quaternionf()} per particle per frame inside
- * {@link SingleQuadParticle#extract} by passing {@code camera.rotation()} directly when
- * unrolled {@code LOOKAT_XYZ} (98%+ of particles) or reusing a render-thread scratch quaternion.
+ * {@link SingleQuadParticle#extract} by copying into a render-thread scratch quaternion (never
+ * aliasing {@code camera.rotation()} directly, and always resetting to identity before custom
+ * {@code FacingCameraMode} implementations).
  */
 @Mixin(SingleQuadParticle.class)
 public abstract class FastSingleQuadParticleMixin {
@@ -46,19 +48,19 @@ public abstract class FastSingleQuadParticleMixin {
         float partialTickTime,
         CallbackInfo ci
     ) {
-        if (!LudicrousBootstrap.isMasterEnabled()) {
+        if (!LudicrousBootstrap.particleOcclusionActive) {
             return;
         }
         SingleQuadParticle.FacingCameraMode mode = this.getFacingCameraMode();
-        Quaternionf rotation;
-        if (this.roll == 0.0F && mode == SingleQuadParticle.FacingCameraMode.LOOKAT_XYZ) {
-            rotation = camera.rotation();
+        Quaternionf rotation = RenderSystem.isOnRenderThread() ? LUDICROUS_PARTICLE_ROT : new Quaternionf();
+        if (mode == SingleQuadParticle.FacingCameraMode.LOOKAT_XYZ) {
+            rotation.set(camera.rotation());
         } else {
-            rotation = LUDICROUS_PARTICLE_ROT;
+            rotation.identity();
             mode.setRotation(rotation, camera, partialTickTime);
-            if (this.roll != 0.0F) {
-                rotation.rotateZ(Mth.lerp(partialTickTime, this.oRoll, this.roll));
-            }
+        }
+        if (this.roll != 0.0F) {
+            rotation.rotateZ(Mth.lerp(partialTickTime, this.oRoll, this.roll));
         }
         this.extractRotatedQuad(renderState, camera, rotation, partialTickTime);
         ci.cancel();

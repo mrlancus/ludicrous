@@ -44,6 +44,8 @@ public final class LudicrousBootstrap {
     public static volatile boolean asyncOcclusionActive = true;
     public static volatile boolean blockEntityOcclusionActive = true;
     public static volatile boolean particleOcclusionActive = true;
+    public static volatile boolean immediateBatchingActive = true;
+    public static volatile boolean hotPathAllocCutsActive = true;
 
     private static final AtomicInteger FONT_RELOAD_EPOCH = new AtomicInteger(0);
     private static final LudicrousRuntimeMetrics METRICS = new LudicrousRuntimeMetrics();
@@ -118,6 +120,8 @@ public final class LudicrousBootstrap {
         asyncOcclusionActive = on && cfg.culling.asyncOcclusionCulling;
         blockEntityOcclusionActive = on && cfg.culling.cullBlockEntities;
         particleOcclusionActive = on && cfg.culling.cullParticles;
+        immediateBatchingActive = on && cfg.render.immediateModeBatching;
+        hotPathAllocCutsActive = on && cfg.memory.hotPathAllocationCuts;
     }
 
     public static boolean isInitialized() {

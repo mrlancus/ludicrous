@@ -1,6 +1,7 @@
 package com.ludicrous.mixin.client.render.entity;
 
 import com.ludicrous.bootstrap.LudicrousBootstrap;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.geom.ModelPart;
 import org.joml.Quaternionf;
@@ -48,10 +49,11 @@ public final class ModelPartFastRenderMixin {
             poseStack.translate(this.x / 16.0F, this.y / 16.0F, this.z / 16.0F);
         }
         if (this.xRot != 0.0F || this.yRot != 0.0F || this.zRot != 0.0F) {
+            Quaternionf scratch = RenderSystem.isOnRenderThread() ? LUDICROUS_ROT_SCRATCH : new Quaternionf();
             //? if >=26.3 {
-            /*poseStack.rotate(LUDICROUS_ROT_SCRATCH.rotationZYX(this.zRot, this.yRot, this.xRot));*/
+            /*poseStack.rotate(scratch.rotationZYX(this.zRot, this.yRot, this.xRot));*/
             //?} else {
-            poseStack.mulPose(LUDICROUS_ROT_SCRATCH.rotationZYX(this.zRot, this.yRot, this.xRot));
+            poseStack.mulPose(scratch.rotationZYX(this.zRot, this.yRot, this.xRot));
             //?}
         }
         if (this.xScale != 1.0F || this.yScale != 1.0F || this.zScale != 1.0F) {
