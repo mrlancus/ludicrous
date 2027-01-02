@@ -4,6 +4,14 @@ All notable changes to **Ludicrous** are documented here in plain language.
 
 ---
 
+## `v0.3.0-beta.2` (`2027-01-02`) — Minecraft `26.2` & `26.3`
+
+### Startup Crash Fix & Permanent Full-Mixin ASM Bytecode Verifier
+- **Fixed `QuadParticleGroup` startup crash when `Particle Core` is not installed (`ParticleOcclusionMixin.java`):** `QuadParticleGroup#extractRenderState` returns `ParticleGroupRenderState` (non-void), so SpongeMixin requires `CallbackInfoReturnable<ParticleGroupRenderState>` instead of `CallbackInfo`. Previously masked when `Particle Core` was installed because Ludicrous auto-yielded `ParticleOcclusionMixin`. Also added an Iris shadow-pass guard to `ludicrous$ensureOcclusionFrame`.
+- **Added Permanent Build-Time ASM Mixin Bytecode Audit (`MixinBytecodeAuditTest.java`):** Automatically verifies every compiled Ludicrous mixin on both Minecraft `26.2` and `26.3` against the actual Minecraft bytecode (`CallbackInfo` vs `CallbackInfoReturnable`, parameter descriptors, `@Coerce`, `static` vs instance modifiers, `@Shadow`, `@Overwrite`, and `@At(INVOKE/FIELD)` targets) on every `./gradlew test` run.
+
+---
+
 ## `v0.3.0-beta.1` (`2027-01-02`) — Minecraft `26.2` & `26.3` (Desktop PC Milestone: Skyblock `26.2` + Survival `26.3` + Iris/Voxy/Photon)
 
 ### Desktop PC (`9800X3D + RX 9070 XT`), Iris Shaders, Voxy & Experimental Photon Runtime Optimizer (Milestone 7)

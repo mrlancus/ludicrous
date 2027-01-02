@@ -1,27 +1,34 @@
 package com.ludicrous.mixin.client.culling.particle;
 
 import com.ludicrous.bootstrap.LudicrousBootstrap;
+import com.ludicrous.client.compat.IrisBridge;
 import com.ludicrous.client.culling.AsyncOcclusionManager;
 import net.minecraft.client.Camera;
 import net.minecraft.client.particle.QuadParticleGroup;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.state.level.ParticleGroupRenderState;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Extends Minecraft 26.2's particle frustum check in {@link QuadParticleGroup#extractRenderState}
+ * Extends Minecraft 26.2/26.3's particle frustum check in {@link QuadParticleGroup#extractRenderState}
  * with fast wall-occlusion culling so particles hidden behind solid blocks skip quad extraction.
  * Auto-yields if Particle Core is installed.
  */
 @Mixin(QuadParticleGroup.class)
 public final class ParticleOcclusionMixin {
     @Inject(method = "extractRenderState", at = @At("HEAD"))
-    private void ludicrous$ensureOcclusionFrame(Frustum frustum, Camera camera, float partialTick, CallbackInfo ci) {
-        if (LudicrousBootstrap.particleOcclusionActive && camera != null) {
+    private void ludicrous$ensureOcclusionFrame(
+        Frustum frustum,
+        Camera camera,
+        float partialTick,
+        CallbackInfoReturnable<ParticleGroupRenderState> cir
+    ) {
+        if (LudicrousBootstrap.particleOcclusionActive && camera != null && !IrisBridge.isShadowPassActive()) {
             Vec3 camPos = camera.position();
             AsyncOcclusionManager.ensureFrameUpdated(camPos.x, camPos.y, camPos.z);
         }
