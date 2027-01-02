@@ -24,10 +24,10 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class AuditRegressionTest {
     @Test
-    void unimplementedIrisModulesNeverReportAsActive() {
-        // Audit H7: phantom Iris modules must report isImplemented() == false until implemented
-        assertFalse(OptimizationModule.IRIS_SHADOW_PASS_CULLING.isImplemented());
-        assertFalse(OptimizationModule.IRIS_REVERSED_Z_SHADOW_FIX.isImplemented());
+    void implementedIrisAndPhotonModulesReportAsActiveInMilestone7() {
+        assertTrue(OptimizationModule.IRIS_SHADOW_PASS_CULLING.isImplemented());
+        assertTrue(OptimizationModule.IRIS_REVERSED_Z_SHADOW_FIX.isImplemented());
+        assertTrue(OptimizationModule.PHOTON_SHADER_OPTIMIZER.isImplemented());
         assertTrue(OptimizationModule.GUI_TEXT_AND_FONT_CACHE.isImplemented());
         assertTrue(OptimizationModule.FAST_LIGHT_ENGINE.isImplemented());
         assertTrue(OptimizationModule.FAST_WORLDGEN_NOISE.isImplemented());
@@ -257,5 +257,23 @@ class AuditRegressionTest {
         } finally {
             LudicrousBootstrap.toggleLivePause();
         }
+    }
+
+    @Test
+    void irisMixinsDoNotApplyWhenIrisIsNotLoaded(@TempDir Path tempDir) {
+        LudicrousBootstrap.initializeWith(false, Set.of("sodium", "skyblocker"), tempDir.resolve("skyblock.json"));
+        LudicrousMixinPlugin plugin = new LudicrousMixinPlugin();
+        assertFalse(plugin.shouldApplyMixin(
+            "net.minecraft.client.renderer.entity.EntityRenderDispatcher",
+            "com.ludicrous.mixin.client.render.iris.shadow.IrisShadowEntityCullingMixin"
+        ));
+        assertFalse(plugin.shouldApplyMixin(
+            "net.irisshaders.iris.uniforms.CapturedRenderingState",
+            "com.ludicrous.mixin.client.render.iris.reversedz.IrisReversedZShadowFixMixin"
+        ));
+        assertFalse(plugin.shouldApplyMixin(
+            "net.irisshaders.iris.shaderpack.preprocessor.JcppProcessor",
+            "com.ludicrous.mixin.client.render.iris.photon.IrisPhotonPreprocessorMixin"
+        ));
     }
 }

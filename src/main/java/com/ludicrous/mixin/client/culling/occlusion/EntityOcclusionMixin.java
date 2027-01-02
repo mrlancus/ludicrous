@@ -1,6 +1,7 @@
 package com.ludicrous.mixin.client.culling.occlusion;
 
 import com.ludicrous.bootstrap.LudicrousBootstrap;
+import com.ludicrous.client.compat.IrisBridge;
 import com.ludicrous.client.culling.AsyncOcclusionManager;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
@@ -12,7 +13,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Integrates Ludicrous's off-thread 3D DDA occlusion culler with {@link EntityRenderDispatcher#shouldRender}.
- * Auto-yields if EntityCulling is installed.
+ * Auto-yields if EntityCulling is installed, and automatically bypasses camera-space occlusion during
+ * Iris shadow passes so occluded entities casting shadows into view are never clipped.
  */
 @Mixin(EntityRenderDispatcher.class)
 public final class EntityOcclusionMixin {
@@ -28,7 +30,7 @@ public final class EntityOcclusionMixin {
         //?}
         CallbackInfoReturnable<Boolean> cir
     ) {
-        if (!cir.getReturnValueZ()) {
+        if (!cir.getReturnValueZ() || IrisBridge.isShadowPassActive()) {
             return;
         }
         if (AsyncOcclusionManager.isEntityOccluded(entity, camX, camY, camZ)) {

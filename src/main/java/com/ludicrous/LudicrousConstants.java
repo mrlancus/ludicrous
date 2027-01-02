@@ -11,7 +11,7 @@ public final class LudicrousConstants {
     public static final String MOD_ID = "ludicrous";
     public static final String MOD_NAME = "Ludicrous";
     public static final String CONFIG_FILE_NAME = "ludicrous.json";
-    public static final int CURRENT_MILESTONE = 6;
+    public static final int CURRENT_MILESTONE = 7;
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_NAME);
 
     private LudicrousConstants() {

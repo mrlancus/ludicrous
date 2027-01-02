@@ -35,7 +35,19 @@ class HardwareDetectorTest {
     void detectsHighCoreDesktopWithShadersAsDesktopPreset() {
         HardwareProfile profile = HardwareDetector.detect("Windows 11", "amd64", 16, 8192, false, Set.of("sodium", "iris", "voxy"));
         assertEquals(PerformancePreset.DESKTOP, profile.recommendedPreset());
-        assertTrue(profile.recommendedWorkerThreads() >= 4);
+        assertTrue(profile.isHighCoreDesktop());
+        assertEquals(12, profile.recommendedWorkerThreads());
+        assertEquals(8, profile.recommendedServerIoThreads());
+        assertEquals(2, profile.recommendedOcclusionWorkers());
+    }
+
+    @Test
+    void detectsModernSkyblockModsOnHighCorePcAsHypixelWithDesktopScaling() {
+        HardwareProfile profile = HardwareDetector.detect("Windows 11", "amd64", 16, 8192, false, Set.of("sodium", "odin"));
+        assertEquals(PerformancePreset.HYPIXEL, profile.recommendedPreset());
+        assertTrue(profile.isHighCoreDesktop());
+        assertEquals(12, profile.recommendedWorkerThreads());
+        assertEquals(2, profile.recommendedOcclusionWorkers());
     }
 
     @Test
@@ -43,6 +55,7 @@ class HardwareDetectorTest {
         HardwareProfile profile = HardwareDetector.detect("Windows 11", "amd64", 8, 2048, false, Set.of("sodium"));
         assertNotEquals(PerformancePreset.POTATO_MAC, profile.recommendedPreset());
         assertEquals(PerformancePreset.BALANCED, profile.recommendedPreset());
+        assertEquals(1, profile.recommendedOcclusionWorkers());
     }
 
     @Test

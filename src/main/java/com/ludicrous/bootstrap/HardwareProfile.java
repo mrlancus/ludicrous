@@ -127,9 +127,14 @@ public final class HardwareProfile {
         }
     }
 
+    public boolean isHighCoreDesktop() {
+        return !dedicatedServer && !isIntelMac() && cpuCores >= 12;
+    }
+
     /**
-     * Computes a laptop-safe background worker thread budget that avoids starving the render thread
-     * or causing thermal throttling on Intel Macs and low-core laptops.
+     * Computes a hardware-aware background worker thread budget: avoids starving the render thread
+     * or causing thermal throttling on Intel Macs and low-core laptops while letting high-core
+     * desktop CPUs (e.g. 16-thread 9800X3D) stream Survival/Voxy chunks at full speed.
      */
     public int recommendedWorkerThreads() {
         if (isIntelMac()) {
@@ -141,6 +146,10 @@ public final class HardwareProfile {
         if (cpuCores <= 8) {
             return Math.max(2, cpuCores / 2 - 1);
         }
+        if (cpuCores >= 12) {
+            // Reserve 4 threads for Main Render + Integrated Server + Audio + GPU Driver
+            return Math.min(14, Math.max(8, cpuCores - 4));
+        }
         return Math.min(8, Math.max(4, cpuCores / 2));
     }
 
@@ -151,7 +160,14 @@ public final class HardwareProfile {
         if (cpuCores <= 8) {
             return 2;
         }
+        if (cpuCores >= 12) {
+            return Math.min(8, Math.max(4, cpuCores / 2));
+        }
         return Math.min(4, cpuCores / 4);
+    }
+
+    public int recommendedOcclusionWorkers() {
+        return isHighCoreDesktop() ? 2 : 1;
     }
 
     public String platformLabel() {

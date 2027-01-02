@@ -46,6 +46,9 @@ public final class LudicrousBootstrap {
     public static volatile boolean particleOcclusionActive = true;
     public static volatile boolean immediateBatchingActive = true;
     public static volatile boolean hotPathAllocCutsActive = true;
+    public static volatile boolean irisShadowPassCullingActive = true;
+    public static volatile boolean irisReversedZShadowFixActive = true;
+    public static volatile boolean photonShaderOptimizerActive = true;
 
     private static final AtomicInteger FONT_RELOAD_EPOCH = new AtomicInteger(0);
     private static final LudicrousRuntimeMetrics METRICS = new LudicrousRuntimeMetrics();
@@ -122,6 +125,9 @@ public final class LudicrousBootstrap {
         particleOcclusionActive = on && cfg.culling.cullParticles;
         immediateBatchingActive = on && cfg.render.immediateModeBatching;
         hotPathAllocCutsActive = on && cfg.memory.hotPathAllocationCuts;
+        irisShadowPassCullingActive = on && cfg.render.irisShadowPassCulling;
+        irisReversedZShadowFixActive = on && cfg.render.irisReversedZShadowFix;
+        photonShaderOptimizerActive = on && cfg.render.photonShaderOptimizer;
     }
 
     public static boolean isInitialized() {

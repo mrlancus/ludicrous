@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(TextFeatureRenderer.class)
 public final class TextFeatureBatchCacheMixin {
     @Unique
-    private static final PreparedTextBatchCache LUDICROUS_TEXT_CACHE = new PreparedTextBatchCache(1024);
+    private static final PreparedTextBatchCache LUDICROUS_TEXT_CACHE = new PreparedTextBatchCache(2048);
 
     static {
         LudicrousClient.registerFontCacheClearHook(LUDICROUS_TEXT_CACHE::clear);

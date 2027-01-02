@@ -333,9 +333,23 @@ public final class LudicrousConfigScreen extends Screen {
             "Idle Hopper Skips: " + metrics.skippedIdleHopperTicks()
                 + "  •  Random-Tick Skips: " + metrics.skippedEmptyRandomTickSections()
                 + "  •  Disk I/O Pool: max " + previewIoMax + " threads",
-            "M5-M6 LIVE",
+            "M5-M7 LIVE",
             0xFF55FF88
         );
+
+        if (compat.isIrisLoaded()) {
+            String packName = com.ludicrous.client.compat.IrisBridge.activeShaderPackName();
+            String packDisplay = (packName == null || packName.isBlank()) ? "Active" : packName;
+            listWidget.addInfoCard(
+                "Iris Shaders & Photon Optimizer (" + packDisplay + ")",
+                "Shadow Culled E:" + metrics.shadowPassCulledEntities()
+                    + " BE:" + metrics.shadowPassCulledBlockEntities()
+                    + "  •  Rev-Z Fixes: " + metrics.reversedZShadowFixes()
+                    + "  •  Photon Patched: " + metrics.photonPatchedShaders(),
+                "IRIS LIVE",
+                0xFF66F2E0
+            );
+        }
 
         listWidget.addInfoCard(
             "Optimization Modules (" + OptimizationModule.values().length + " total)",
@@ -744,7 +758,7 @@ public final class LudicrousConfigScreen extends Screen {
         HardwareProfile hw = LudicrousBootstrap.hardwareProfile();
         listWidget.addSectionHeader(
             "HUD, Scoreboard, Font, Shadows & Block Entities",
-            "API-agnostic Blaze3D text/HUD caching, shadow fast paths & upcoming Iris hooks"
+            "API-agnostic Blaze3D text/HUD caching, Iris shadow-pass culling & Photon GLSL optimizer"
         );
 
         addModuleToggleRow(
@@ -777,10 +791,51 @@ public final class LudicrousConfigScreen extends Screen {
             val -> workingConfig.render.irisShadowPassCulling = val
         );
 
+        addIntSliderRow(
+            "Iris Shadow Tiny-Entity Distance",
+            "Max distance for tiny items, XP orbs, and arrows in Iris shadow passes.",
+            "IRIS",
+            0xFF66F2E0,
+            "Skips sub-pixel item/XP/arrow shadow rendering past this range while keeping player, mob, and boss shadows intact.",
+            16, 128, 8,
+            () -> workingConfig.render.irisShadowTinyEntityDistance,
+            val -> workingConfig.render.irisShadowTinyEntityDistance = val,
+            v -> Component.literal(v + " blocks")
+        );
+
+        addIntSliderRow(
+            "Iris Shadow Block-Entity Distance",
+            "Max distance for distant chests, banners, signs, and skulls in Iris shadow passes.",
+            "IRIS",
+            0xFF66F2E0,
+            "Never culls light-emitting block entities (Photon LPV colored lighting stays 100% intact).",
+            24, 192, 8,
+            () -> workingConfig.render.irisShadowBlockEntityDistance,
+            val -> workingConfig.render.irisShadowBlockEntityDistance = val,
+            v -> Component.literal(v + " blocks")
+        );
+
         addModuleToggleRow(
             OptimizationModule.IRIS_REVERSED_Z_SHADOW_FIX,
             () -> workingConfig.render.irisReversedZShadowFix,
             val -> workingConfig.render.irisReversedZShadowFix = val
+        );
+
+        addModuleToggleRow(
+            OptimizationModule.PHOTON_SHADER_OPTIMIZER,
+            () -> workingConfig.render.photonShaderOptimizer,
+            val -> workingConfig.render.photonShaderOptimizer = val
+        );
+
+        addBooleanSettingRow(
+            "Photon Turbo Mode (Experimental)",
+            "Caps volumetric fog & ultra PCSS shadow step ceilings (16 steps, TAA-converged). Reload Iris (R) to apply.",
+            "TURBO",
+            0xFFFFCC55,
+            "Optional extra GPU boost for 1440p/4K Photon + Voxy on desktop GPUs. Leave OFF for 100% bit-exact fog/shadow skips only.",
+            () -> workingConfig.render.photonTurboMode,
+            val -> workingConfig.render.photonTurboMode = val,
+            true
         );
 
         listWidget.addSectionHeader(

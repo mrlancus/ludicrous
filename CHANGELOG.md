@@ -4,6 +4,36 @@ All notable changes to **Ludicrous** are documented here in plain language.
 
 ---
 
+## `v0.3.0-beta.1` (`2027-01-02`) — Minecraft `26.2` & `26.3` (Desktop PC Milestone: Skyblock `26.2` + Survival `26.3` + Iris/Voxy/Photon)
+
+### Desktop PC (`9800X3D + RX 9070 XT`), Iris Shaders, Voxy & Experimental Photon Runtime Optimizer (Milestone 7)
+Built for high-core desktop PCs running **Hypixel Skyblock (`26.2`)** and **Survival (`26.3` + Sodium + Iris + Voxy + Photon)** while keeping **zero hard dependencies** (Iris, Voxy, Sodium, Fabric API, and Mod Menu all optional) and **100% laptop/Intel Mac safety**:
+
+- **Iris Shadow-Pass Entity & Block-Entity Culling + Occlusion Shadow-Pass Fix (`IrisBridge.java`, `IrisShadowCuller.java`, `IrisShadowEntityCullingMixin.java`, `IrisShadowBlockEntityCullingMixin.java`, `EntityOcclusionMixin.java`, `BlockEntityOcclusionMixin.java`):**
+  - Fixed a subtle Iris compatibility bug where camera-space DDA occlusion could clip shadows of entities behind walls or overwrite the occlusion camera snapshot during Iris shadow passes.
+  - Added a zero-dependency `MethodHandle` bridge to `ShadowRenderer.ACTIVE` (loaded only when Iris is installed; `<1 ns` per check).
+  - Skips zero-shadow utility entities (`Marker`, `Interaction`, `AreaEffectCloud`, `TextDisplay`, invisible empty `ArmorStand`s) and nametags during shadow passes.
+  - Culls sub-pixel distant items, XP orbs, arrows, projectiles, and tiny ambient mobs past configurable `Iris Shadow Tiny-Entity Distance` (default `32` blocks in `DESKTOP`), and distant signs/skulls/chests past `Iris Shadow Block-Entity Distance` (default `64` blocks in `DESKTOP`).
+  - **Photon LPV Safe:** Never culls any block entity with `lightEmission > 0` so Photon colored lighting voxelization remains 100% intact.
+- **Iris `26.2` Reversed-Z Shadow Frustum Fix (`IrisReversedZNormalizer.java`, `IrisReversedZShadowFixMixin.java`):**
+  - Soft-dependency `@Pseudo` mixin on Iris's `CapturedRenderingState#setGbufferProjection(Matrix4f)` that detects unpatched `26.2` reversed-Z matrices (`IrisShaders/Iris#3241`) and normalizes them to standard OpenGL `[-1, 1]` forward-Z.
+  - Strictly idempotent: on patched Iris builds where `MatrixUtils.undoRevZ` already ran, exits in two float comparisons with zero double-inversion.
+- **Experimental Runtime Photon Shader Optimizer (`PhotonShaderPatcher.java`, `IrisPhotonPreprocessorMixin.java`):**
+  - Bundles **zero lines** of Photon code (`LGPL-3.0-or-later` & Photon-license compliant). Intercepts Iris's `JcppProcessor#glslPreprocessSource` once per shader load/reload (zero per-frame CPU cost) and strictly ignores non-Photon packs.
+  - **Default Mode (Zero Visual Loss):**
+    1. **Voxy Horizon Air-Fog Shadow Fetch Skip:** Wraps `texelFetch(shadowtex0/1/shadowcolor0)` inside `raymarch_air_fog` with `if (clamp01(shadow_screen_pos) == shadow_screen_pos)` — eliminating 75–90% of wasted shadow-map reads along Voxy LOD horizon rays.
+    2. **Underwater Fog Shadow Fetch Skip:** Guards out-of-bounds `shadowtex0/1` fetches in `raymarch_water_fog`.
+    3. **Volumetric Fog Transmittance Early-Out:** Breaks out of air & water fog raymarching once `max(transmittance.rgb) < 0.004`.
+    4. **Zero-Shadow `shadow_basic` Early-Out:** Skips the 9-tap 3×3 `shadowcolor0` blur when `shadow < 1e-4` (100% bit-exact).
+  - **Optional Photon Turbo Mode (OFF by default):** Toggleable in Render settings (press Iris reload `R` to apply) to cap volumetric air/water fog and ultra PCSS shadow steps to `16` (dithered & TAA-converged) for higher 1440p/4K FPS.
+- **Desktop Skyblock (`26.2`) & Survival (`26.3`) Engine Upgrades (`HardwareProfile.java`, `HardwareDetector.java`, `AsyncOcclusionManager.java`, `ArmorStandFastPathMixin.java`, `TextFeatureBatchCacheMixin.java`):**
+  - **High-Core Desktop Thread & NVMe I/O Scaling:** On `>= 12`-thread non-Intel-Mac desktops (e.g., 16-thread 9800X3D), scales background workers from `8 -> 12` (reserving 4 dedicated threads for render/server/driver), NVMe region I/O from `4 -> 8`, and spawns **2** parallel async occlusion workers (`Ludicrous-Occlusion-1/2`) for 200–500+ FPS smoothness. Intel Mac & low-core laptop caps remain untouched.
+  - **Hypixel Armor-Stand Extraction Fast Path:** `ArmorStandFastPathMixin` now also short-circuits `ArmorStandRenderer#extractRenderState` for invisible empty hologram stands — skipping `HumanoidMobRenderer.extractHumanoidRenderState` and 10 `SynchedEntityData` pose/flag reads per stand while cleanly resetting recycled render-state equipment slots.
+  - **Doubled 3D World Text Cache & Expanded Skyblock Auto-Detection:** Bumped `TextFeatureBatchCacheMixin` to `2048` entries and expanded `SKYBLOCK_MOD_IDS` (`odin`, `dulkirmod-fabric`, `nobaaddons`, `cookies-mod`, `skytils`, `skyblock-pv`, `coleweight`) so modern `26.2` Skyblock profiles auto-select `HYPIXEL`.
+  - **Config v3 Migration & Mod Menu UI:** Added clean `v1/v2 -> v3` config migration, Overview Iris/Photon telemetry card, and Render-tab sliders & toggles for Iris shadow distances and Photon Turbo Mode.
+
+---
+
 ## `v0.2.0-beta.6` (`2026-12-27`) — Minecraft `26.2` & `26.3`
 
 ### Post-`beta.5` Mod-Compatibility, Safety & Live-Toggle Audit

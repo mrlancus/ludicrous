@@ -1,6 +1,7 @@
 package com.ludicrous.mixin.client.culling.blockentity;
 
 import com.ludicrous.bootstrap.LudicrousBootstrap;
+import com.ludicrous.client.compat.IrisBridge;
 import com.ludicrous.client.culling.AsyncOcclusionManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
@@ -22,7 +23,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <p>Injects right before {@code createRenderState()} (AFTER {@code getRenderer != null} and
  * {@code shouldRender}) so non-rendered block entities (furnaces, hoppers, barrels) and far-away
  * block entities never touch the occlusion cache. Also refreshes the per-frame occlusion camera
- * snapshot once per frame in {@code prepare(Vec3)}. Auto-yields if EntityCulling is installed.
+ * snapshot once per frame in {@code prepare(Vec3)} (skipping Iris shadow passes). Auto-yields if
+ * EntityCulling is installed.
  */
 @Mixin(BlockEntityRenderDispatcher.class)
 public final class BlockEntityOcclusionMixin {
@@ -31,7 +33,7 @@ public final class BlockEntityOcclusionMixin {
 
     @Inject(method = "prepare", at = @At("TAIL"))
     private void ludicrous$beginOcclusionFrame(Vec3 cameraPos, CallbackInfo ci) {
-        if (cameraPos != null) {
+        if (cameraPos != null && !IrisBridge.isShadowPassActive()) {
             Minecraft mc = Minecraft.getInstance();
             if (mc != null && mc.level != null) {
                 AsyncOcclusionManager.beginFrame(mc.level, cameraPos.x, cameraPos.y, cameraPos.z);
@@ -54,7 +56,7 @@ public final class BlockEntityOcclusionMixin {
         boolean shouldRenderOffScreen,
         CallbackInfoReturnable<S> cir
     ) {
-        if (shouldRenderOffScreen) {
+        if (shouldRenderOffScreen || IrisBridge.isShadowPassActive()) {
             return;
         }
         if (AsyncOcclusionManager.isBlockEntityOccluded(blockEntity, this.cameraPos)) {

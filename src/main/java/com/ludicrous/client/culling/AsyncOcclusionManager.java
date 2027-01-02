@@ -138,10 +138,15 @@ public final class AsyncOcclusionManager {
 
     public static void ensureWorkerStarted() {
         if (WORKER_STARTED.compareAndSet(false, true)) {
-            Thread worker = new Thread(AsyncOcclusionManager::workerLoop, "Ludicrous-Occlusion");
-            worker.setDaemon(true);
-            worker.setPriority(Thread.MIN_PRIORITY + 1);
-            worker.start();
+            int workerCount = LudicrousBootstrap.hardwareProfile().recommendedOcclusionWorkers();
+            int priority = workerCount > 1 ? Thread.NORM_PRIORITY - 2 : Thread.MIN_PRIORITY + 1;
+            for (int i = 0; i < workerCount; i++) {
+                String name = workerCount == 1 ? "Ludicrous-Occlusion" : "Ludicrous-Occlusion-" + (i + 1);
+                Thread worker = new Thread(AsyncOcclusionManager::workerLoop, name);
+                worker.setDaemon(true);
+                worker.setPriority(priority);
+                worker.start();
+            }
         }
     }
 

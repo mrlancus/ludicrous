@@ -2,10 +2,15 @@
 
 A universal (**Client + Singleplayer + Dedicated Server**) Fabric performance mod for **Minecraft `26.2` & `26.3`** (managed via **Stonecutter**) focused on **100% vanilla parity**, **100% Hypixel Watchdog safety**, **Blaze3D-only rendering (zero raw OpenGL calls)**, **zero extra required library mods**, and seamless compatibility with **Sodium**, **Iris**, **Voxy**, and **Mod Menu**.
 
-> **Status:** `v0.2.0-beta.6` (Milestones 0–6 live, 59 verified mixins on `26.2` / 58 on `26.3`) on **Minecraft `26.2` & `26.3`**, **Fabric Loader `0.20.1`**, **Java 25**, **`LGPL-3.0-or-later`**.
+> **Status:** `v0.3.0-beta.1` (Milestones 0–7 live, 63 verified mixins on `26.2` / 62 on `26.3`) on **Minecraft `26.2` & `26.3`**, **Fabric Loader `0.20.1`**, **Java 25**, **`LGPL-3.0-or-later`**.
 
-## Highlights (Milestones 0–6)
+## Highlights (Milestones 0–7)
 
+- **Desktop PC (`9800X3D` / High-Core), Iris Shaders, Voxy & Experimental Photon Optimizer (M7):**
+  - **Iris Shadow-Pass Entity & Block-Entity Culling + Occlusion Shadow-Pass Safety:** Zero-dependency `MethodHandle` bridge detects Iris shadow passes in <1 ns, bypasses camera-space DDA occlusion so cast shadows never clip, skips zero-shadow entities (`ArmorStand` hologram markers, `TextDisplay`, `Marker`, `Interaction`, `AreaEffectCloud`), culls sub-pixel distant items/XP/arrows and distant signs/skulls/chests, and strictly preserves every light-emitting block entity (`lightEmission > 0`) for Photon LPV colored lighting.
+  - **Idempotent Iris `26.2` Reversed-Z Shadow Frustum Fix (`Iris#3241`):** Normalizes reversed-Z perspective matrices on unpatched `26.2` Iris builds back to standard OpenGL `[-1, 1]` forward-Z while remaining a zero-overhead no-op on patched Iris builds (zero double-inversion).
+  - **Experimental Runtime Photon GLSL Optimizer (Zero Bundled Photon Code):** In-memory Iris preprocessor hook that skips out-of-bounds Voxy horizon shadow `texelFetch`es in volumetric air/water fog, breaks early on opaque fog transmittance (`< 0.004`), skips `shadow_basic`'s 9-tap colored-shadow blur on fully shadowed pixels (`shadow == 0`), plus an opt-in **Photon Turbo Mode** for 1440p/4K step budgets.
+  - **High-Core Desktop Scaling & Deeper Hypixel Skyblock `26.2` Acceleration:** Unlocks 12 background workers, 8 NVMe region I/O threads, and 2 parallel async occlusion threads on `>= 12`-thread desktops (while keeping Intel Mac / laptop thermal caps intact), adds `ArmorStandRenderer#extractRenderState` hologram extraction short-circuiting, doubles the 3D world text cache to 2048 entries, and expands Skyblock mod auto-detection.
 - **Zero-Allocation Client Render, GUI, Particle & Model Pipeline (M6+):**
   - **Zero-Alloc `VertexConsumer`, `ModelPart` & Shadows:** Pure-scalar matrix/normal transforms inside `VertexConsumer` (`addVertex`, `addVertexWith2DPose`, `putBakedQuad`, `setNormal`), `ModelPart#translateAndRotate`, `ModelPart.Cube#compile`, and `ShadowFeatureRenderer#shadowVertex` eliminate millions of short-lived `Vector3f`/`Vector2f`/`Quaternionf` allocations per second.
   - **Zero-Alloc GUI Text, Glyphs, Font Widths, Scoreboard & O(1) Overlap:** Reuses a scratch `Matrix4f` + 2-slot `TextureSetup` cache per GUI glyph, tracks O(1) bounding envelopes on `GuiRenderState.Node` (replacing O(N²) HUD/menu scans), caches 2D/3D `PreparedText` in 2-way primitive arrays with custom-font-aware `StyleHasher`, caches ASCII glyph widths race-free, and caches Hypixel Skyblock scoreboard sidebars across frames.

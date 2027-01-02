@@ -255,26 +255,39 @@ public enum OptimizationModule {
         "com.ludicrous.mixin.client.render.iris.shadow",
         OptimizationCategory.RENDER_SHADERS,
         OptimizationSide.CLIENT,
-        4,
+        7,
+        true,
         false,
-        false,
-        "Iris Shadow-Pass Entity Culling",
-        "Upcoming: tighter culling for tiny or occluded entities during Iris shader shadow passes.",
-        "Planned soft-dependency hook when Iris is installed; not yet active in this build.",
-        "Higher FPS with Iris shaders on desktop GPUs."
+        "Iris Shadow-Pass Entity & BE Culling",
+        "Skips zero-shadow markers, distant tiny entities, and distant non-glowing BEs in Iris shadow passes.",
+        "Preserves player/boss shadows and all light-emitting block entities (Photon LPV safe) while bypassing camera-space DDA occlusion in shadow passes.",
+        "Cuts shadow-pass CPU & vertex overhead on desktop shader rigs."
     ),
     IRIS_REVERSED_Z_SHADOW_FIX(
         "client.render.iris_reversed_z_fix",
         "com.ludicrous.mixin.client.render.iris.reversedz",
         OptimizationCategory.RENDER_SHADERS,
         OptimizationSide.CLIENT,
-        4,
-        false,
+        7,
+        true,
         false,
         "Iris Reversed-Z Shadow Fix",
-        "Upcoming: normalizes reversed-Z projection matrices for affected Iris shadow frustums.",
-        "Planned soft-dependency hook for unpatched Iris builds; not yet active in this build.",
-        "Shadow-pass FPS recovery when affected."
+        "Normalizes reversed-Z projection matrices on unpatched 26.2 Iris builds (no-op when Iris already fixed it).",
+        "Fixes IrisShaders/Iris#3241 where reversed-Z doubled shadow terrain sections; strictly idempotent on patched Iris builds.",
+        "Recovers ~35-40% FPS on affected 26.2 Iris shader setups."
+    ),
+    PHOTON_SHADER_OPTIMIZER(
+        "client.render.photon_shader_optimizer",
+        "com.ludicrous.mixin.client.render.iris.photon",
+        OptimizationCategory.RENDER_SHADERS,
+        OptimizationSide.CLIENT,
+        7,
+        true,
+        false,
+        "Experimental Photon Shader Optimizer",
+        "In-memory runtime GLSL optimizer for locally installed Photon packs (Voxy fog & shadow skips).",
+        "Eliminates out-of-bounds Voxy shadow texelFetches in volumetric fog, adds opaque-fog early-outs, and skips zero-shadow 9-tap color blurs. Zero Photon code bundled; press Iris reload (R) after toggling.",
+        "Lower GPU memory bandwidth & higher 1440p/4K FPS with Photon + Voxy."
     ),
 
     // --- Milestone 5: Universal Singleplayer & Dedicated Server Engine ---

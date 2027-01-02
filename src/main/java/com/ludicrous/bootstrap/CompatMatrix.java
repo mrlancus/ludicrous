@@ -23,6 +23,8 @@ public final class CompatMatrix {
         private final Map<OptimizationModule, List<String>> yieldedModules;
         private final boolean createOrFlywheelLoaded;
         private final boolean sodiumLoaded;
+        private final boolean irisLoaded;
+        private final boolean voxyLoaded;
         private final boolean entityModelRenderModLoaded;
 
         public CompatReport(
@@ -30,6 +32,8 @@ public final class CompatMatrix {
             Map<OptimizationModule, List<String>> yieldedModules,
             boolean createOrFlywheelLoaded,
             boolean sodiumLoaded,
+            boolean irisLoaded,
+            boolean voxyLoaded,
             boolean entityModelRenderModLoaded
         ) {
             this.detectedCompanions = List.copyOf(detectedCompanions);
@@ -40,6 +44,8 @@ public final class CompatMatrix {
             this.yieldedModules = Collections.unmodifiableMap(immutableYields);
             this.createOrFlywheelLoaded = createOrFlywheelLoaded;
             this.sodiumLoaded = sodiumLoaded;
+            this.irisLoaded = irisLoaded;
+            this.voxyLoaded = voxyLoaded;
             this.entityModelRenderModLoaded = entityModelRenderModLoaded;
         }
 
@@ -57,6 +63,14 @@ public final class CompatMatrix {
 
         public boolean isSodiumLoaded() {
             return sodiumLoaded;
+        }
+
+        public boolean isIrisLoaded() {
+            return irisLoaded;
+        }
+
+        public boolean isVoxyLoaded() {
+            return voxyLoaded;
         }
 
         public boolean isEntityModelRenderModLoaded() {
@@ -92,8 +106,8 @@ public final class CompatMatrix {
 
     private static final List<CompanionMod> KNOWN_COMPANIONS = List.of(
         new CompanionMod("sodium", "Sodium", "Full synergy — Sodium handles terrain meshing; Ludicrous targets HUD, entities, lighting, noise & tick."),
-        new CompanionMod("iris", "Iris Shaders", "Shader-safe synergy — leaves shader passes and uniforms untouched."),
-        new CompanionMod("voxy", "Voxy", "LOD-safe synergy — leaves Voxy far-plane & LOD passes untouched."),
+        new CompanionMod("iris", "Iris Shaders", "Active shadow-pass culling, reversed-Z frustum fix & optional Photon GLSL optimizer."),
+        new CompanionMod("voxy", "Voxy", "LOD-safe synergy — accelerates horizon fog/shadow passes & high-core desktop chunk workers."),
         new CompanionMod("distanthorizons", "Distant Horizons", "LOD-safe synergy — leaves LOD depth passes untouched."),
         new CompanionMod("modmenu", "Mod Menu", "In-game Ludicrous Settings screen exposed via Mod Menu."),
         new CompanionMod("fabric-api", "Fabric API", "Optional integration available (not required for core optimizations)."),
@@ -228,10 +242,12 @@ public final class CompatMatrix {
 
         boolean createOrFlywheel = mods.contains("create") || mods.contains("flywheel");
         boolean sodium = mods.contains("sodium");
+        boolean iris = mods.contains("iris");
+        boolean voxy = mods.contains("voxy");
         boolean entityModelRenderMod = sodium
-            || mods.contains("iris")
+            || iris
             || mods.contains("entity_model_features")
             || mods.contains("entity-model-features");
-        return new CompatReport(detectedCompanions, yields, createOrFlywheel, sodium, entityModelRenderMod);
+        return new CompatReport(detectedCompanions, yields, createOrFlywheel, sodium, iris, voxy, entityModelRenderMod);
     }
 }

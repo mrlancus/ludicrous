@@ -41,6 +41,10 @@ public final class LudicrousRuntimeMetrics {
     private final LongAdder staticBlockEntityFastPaths = new LongAdder();
     private final LongAdder lightEngineFastPaths = new LongAdder();
     private final LongAdder biomeSamplesSkipped = new LongAdder();
+    private final LongAdder shadowPassCulledEntities = new LongAdder();
+    private final LongAdder shadowPassCulledBlockEntities = new LongAdder();
+    private final LongAdder reversedZShadowFixes = new LongAdder();
+    private final LongAdder photonPatchedShaders = new LongAdder();
 
     private volatile ThrottleState throttleState = ThrottleState.NORMAL;
     private volatile int activeFpsCap = 0;
@@ -65,6 +69,10 @@ public final class LudicrousRuntimeMetrics {
         long staticBlockEntityFastPaths,
         long lightEngineFastPaths,
         long biomeSamplesSkipped,
+        long shadowPassCulledEntities,
+        long shadowPassCulledBlockEntities,
+        long reversedZShadowFixes,
+        long photonPatchedShaders,
         ThrottleState throttleState,
         int activeFpsCap,
         int governedWorkerThreads
@@ -85,8 +93,12 @@ public final class LudicrousRuntimeMetrics {
             return batchedTextDraws + cachedHologramDraws + guiTextCacheHits;
         }
 
+        public long totalShadowPassCulled() {
+            return shadowPassCulledEntities + shadowPassCulledBlockEntities;
+        }
+
         public String f3CompactSummary() {
-            return "LM:%.0f%% | Cull E:%d BE:%d P:%d | Txt:%d SB:%d | Light:%d".formatted(
+            String base = "LM:%.0f%% | Cull E:%d BE:%d P:%d | Txt:%d SB:%d | Light:%d".formatted(
                 lightmapSkipPercent(),
                 culledEntities,
                 totalCulledBlockEntities(),
@@ -95,6 +107,14 @@ public final class LudicrousRuntimeMetrics {
                 scoreboardCacheHits,
                 lightEngineFastPaths
             );
+            if (shadowPassCulledEntities > 0 || shadowPassCulledBlockEntities > 0 || photonPatchedShaders > 0) {
+                return base + " | Iris S:%d/%d Ph:%d".formatted(
+                    shadowPassCulledEntities,
+                    shadowPassCulledBlockEntities,
+                    photonPatchedShaders
+                );
+            }
+            return base;
         }
     }
 
@@ -170,6 +190,22 @@ public final class LudicrousRuntimeMetrics {
         biomeSamplesSkipped.increment();
     }
 
+    public void recordShadowPassCulledEntity() {
+        shadowPassCulledEntities.increment();
+    }
+
+    public void recordShadowPassCulledBlockEntity() {
+        shadowPassCulledBlockEntities.increment();
+    }
+
+    public void recordReversedZShadowFix() {
+        reversedZShadowFixes.increment();
+    }
+
+    public void recordPhotonPatchedShader() {
+        photonPatchedShaders.increment();
+    }
+
     public void updateThrottleState(ThrottleState state, int fpsCap) {
         ThrottleState safe = state == null ? ThrottleState.NORMAL : state;
         if (this.throttleState != safe) {
@@ -204,6 +240,10 @@ public final class LudicrousRuntimeMetrics {
             staticBlockEntityFastPaths.sum(),
             lightEngineFastPaths.sum(),
             biomeSamplesSkipped.sum(),
+            shadowPassCulledEntities.sum(),
+            shadowPassCulledBlockEntities.sum(),
+            reversedZShadowFixes.sum(),
+            photonPatchedShaders.sum(),
             throttleState,
             activeFpsCap,
             governedWorkerThreads
@@ -229,6 +269,10 @@ public final class LudicrousRuntimeMetrics {
         staticBlockEntityFastPaths.reset();
         lightEngineFastPaths.reset();
         biomeSamplesSkipped.reset();
+        shadowPassCulledEntities.reset();
+        shadowPassCulledBlockEntities.reset();
+        reversedZShadowFixes.reset();
+        photonPatchedShaders.reset();
         throttleState = ThrottleState.NORMAL;
         activeFpsCap = 0;
         governedWorkerThreads = 0;

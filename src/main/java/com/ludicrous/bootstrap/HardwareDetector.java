@@ -11,7 +11,8 @@ import java.util.Set;
  */
 public final class HardwareDetector {
     private static final Set<String> SKYBLOCK_MOD_IDS = Set.of(
-        "skyblocker", "skyhanni", "firmament", "aaron-mod", "skyblockaddons", "sba"
+        "skyblocker", "skyhanni", "firmament", "aaron-mod", "skyblockaddons", "sba",
+        "dulkirmod-fabric", "nobaaddons", "odin", "cookies-mod", "skytils", "skyblock-pv", "coleweight"
     );
 
     private static final Set<String> SHADER_OR_LOD_MOD_IDS = Set.of(

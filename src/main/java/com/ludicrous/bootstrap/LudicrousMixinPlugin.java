@@ -71,6 +71,23 @@ public final class LudicrousMixinPlugin implements IMixinConfigPlugin {
             return false;
         }
 
+        // Soft-dependency gate: Iris shadow, reversed-Z, and Photon GLSL mixins ONLY load when Iris is installed
+        if (mixinClassName.startsWith("com.ludicrous.mixin.client.render.iris.")) {
+            if (!LudicrousBootstrap.compatReport().isIrisLoaded()) {
+                return false;
+            }
+            if (targetClassName != null
+                && targetClassName.startsWith("net.irisshaders.iris.")
+                && !isTargetClassPresent(targetClassName)) {
+                LudicrousConstants.LOGGER.info(
+                    "Skipping optional Iris mixin {} — target class {} not found in installed Iris build",
+                    mixinClassName,
+                    targetClassName
+                );
+                return false;
+            }
+        }
+
         // Runtime-toggleable mixins load unconditionally (unless yielded) so in-game Mod Menu
         // toggles, presets, and F9 live A/B switching work immediately without restarting.
         if (!module.requiresRestart()) {
@@ -82,6 +99,12 @@ public final class LudicrousMixinPlugin implements IMixinConfigPlugin {
         }
         ModuleRuntimeState state = LudicrousBootstrap.evaluateModuleState(module);
         return state == ModuleRuntimeState.ACTIVE || state == ModuleRuntimeState.CONFIGURED_UPCOMING;
+    }
+
+    private static boolean isTargetClassPresent(String binaryClassName) {
+        String resourcePath = binaryClassName.replace('.', '/') + ".class";
+        ClassLoader loader = LudicrousMixinPlugin.class.getClassLoader();
+        return loader != null && loader.getResource(resourcePath) != null;
     }
 
     @Override

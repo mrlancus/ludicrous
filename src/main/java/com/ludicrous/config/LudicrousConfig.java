@@ -21,7 +21,7 @@ import java.util.Objects;
  * Requires zero external config libraries and supports rich per-subsystem customization + presets.
  */
 public final class LudicrousConfig {
-    public static final int CURRENT_SCHEMA_VERSION = 2;
+    public static final int CURRENT_SCHEMA_VERSION = 3;
 
     private static final Gson GSON = new GsonBuilder()
         .setPrettyPrinting()
@@ -194,7 +194,11 @@ public final class LudicrousConfig {
         public boolean staticBlockEntityFastPath = true;
         public boolean entityShadowFastPath = true;
         public boolean irisShadowPassCulling = true;
+        public int irisShadowTinyEntityDistance = 32;
+        public int irisShadowBlockEntityDistance = 64;
         public boolean irisReversedZShadowFix = true;
+        public boolean photonShaderOptimizer = true;
+        public boolean photonTurboMode = false;
 
         public RenderSettings copy() {
             RenderSettings c = new RenderSettings();
@@ -203,7 +207,11 @@ public final class LudicrousConfig {
             c.staticBlockEntityFastPath = this.staticBlockEntityFastPath;
             c.entityShadowFastPath = this.entityShadowFastPath;
             c.irisShadowPassCulling = this.irisShadowPassCulling;
+            c.irisShadowTinyEntityDistance = this.irisShadowTinyEntityDistance;
+            c.irisShadowBlockEntityDistance = this.irisShadowBlockEntityDistance;
             c.irisReversedZShadowFix = this.irisReversedZShadowFix;
+            c.photonShaderOptimizer = this.photonShaderOptimizer;
+            c.photonTurboMode = this.photonTurboMode;
             return c;
         }
 
@@ -213,7 +221,11 @@ public final class LudicrousConfig {
                 && staticBlockEntityFastPath == o.staticBlockEntityFastPath
                 && entityShadowFastPath == o.entityShadowFastPath
                 && irisShadowPassCulling == o.irisShadowPassCulling
-                && irisReversedZShadowFix == o.irisReversedZShadowFix;
+                && irisShadowTinyEntityDistance == o.irisShadowTinyEntityDistance
+                && irisShadowBlockEntityDistance == o.irisShadowBlockEntityDistance
+                && irisReversedZShadowFix == o.irisReversedZShadowFix
+                && photonShaderOptimizer == o.photonShaderOptimizer
+                && photonTurboMode == o.photonTurboMode;
         }
     }
 
@@ -316,7 +328,11 @@ public final class LudicrousConfig {
                 this.render.staticBlockEntityFastPath = true;
                 this.render.entityShadowFastPath = true;
                 this.render.irisShadowPassCulling = true;
+                this.render.irisShadowTinyEntityDistance = 24;
+                this.render.irisShadowBlockEntityDistance = 48;
                 this.render.irisReversedZShadowFix = true;
+                this.render.photonShaderOptimizer = true;
+                this.render.photonTurboMode = false;
             }
             case HYPIXEL -> {
                 this.tick.unfocusedFpsLimit = 20;
@@ -338,7 +354,11 @@ public final class LudicrousConfig {
                 this.render.staticBlockEntityFastPath = true;
                 this.render.entityShadowFastPath = true;
                 this.render.irisShadowPassCulling = true;
+                this.render.irisShadowTinyEntityDistance = 24;
+                this.render.irisShadowBlockEntityDistance = 48;
                 this.render.irisReversedZShadowFix = true;
+                this.render.photonShaderOptimizer = true;
+                this.render.photonTurboMode = false;
             }
             case DESKTOP -> {
                 this.tick.unfocusedFpsLimit = 30;
@@ -354,13 +374,17 @@ public final class LudicrousConfig {
                 this.culling.leafCullingMode = LeafCullingMode.HOLLOW;
                 this.hypixel.armorStandHologramFastPath = true;
                 this.hypixel.hologramGlyphLayoutCache = true;
-                this.hypixel.hologramCacheMaxEntries = 1024;
+                this.hypixel.hologramCacheMaxEntries = 2048;
                 this.render.immediateModeBatching = true;
                 this.render.guiTextAndFontCache = true;
                 this.render.staticBlockEntityFastPath = true;
                 this.render.entityShadowFastPath = true;
                 this.render.irisShadowPassCulling = true;
+                this.render.irisShadowTinyEntityDistance = 32;
+                this.render.irisShadowBlockEntityDistance = 64;
                 this.render.irisReversedZShadowFix = true;
+                this.render.photonShaderOptimizer = true;
+                this.render.photonTurboMode = false;
             }
             case ULTRA_SAFE -> {
                 this.tick.unfocusedFpsLimit = 30;
@@ -383,7 +407,11 @@ public final class LudicrousConfig {
                 this.render.staticBlockEntityFastPath = false;
                 this.render.entityShadowFastPath = false;
                 this.render.irisShadowPassCulling = false;
+                this.render.irisShadowTinyEntityDistance = 48;
+                this.render.irisShadowBlockEntityDistance = 96;
                 this.render.irisReversedZShadowFix = true;
+                this.render.photonShaderOptimizer = false;
+                this.render.photonTurboMode = false;
             }
             case BALANCED, AUTO, CUSTOM -> {
                 this.tick.unfocusedFpsLimit = 30;
@@ -405,7 +433,11 @@ public final class LudicrousConfig {
                 this.render.staticBlockEntityFastPath = true;
                 this.render.entityShadowFastPath = true;
                 this.render.irisShadowPassCulling = true;
+                this.render.irisShadowTinyEntityDistance = 32;
+                this.render.irisShadowBlockEntityDistance = 64;
                 this.render.irisReversedZShadowFix = true;
+                this.render.photonShaderOptimizer = true;
+                this.render.photonTurboMode = false;
             }
         }
         sanitize();
@@ -482,6 +514,7 @@ public final class LudicrousConfig {
             case ENTITY_SHADOW_AND_LIGHT_FAST_PATH -> render.entityShadowFastPath;
             case IRIS_SHADOW_PASS_CULLING -> render.irisShadowPassCulling;
             case IRIS_REVERSED_Z_SHADOW_FIX -> render.irisReversedZShadowFix;
+            case PHOTON_SHADER_OPTIMIZER -> render.photonShaderOptimizer;
             case HOPPER_INVENTORY_CACHING -> server.hopperInventoryCaching;
             case RANDOM_TICK_SECTION_BITMASKS -> server.randomTickSectionBitmasks;
             case POI_LOOKUP_CACHE -> server.poiLookupCache;
@@ -513,6 +546,8 @@ public final class LudicrousConfig {
         culling.closeSafetyRadius = clamp(culling.closeSafetyRadius, 2, 16);
 
         hypixel.hologramCacheMaxEntries = clamp(hypixel.hologramCacheMaxEntries, 128, 4096);
+        render.irisShadowTinyEntityDistance = clamp(render.irisShadowTinyEntityDistance, 16, 128);
+        render.irisShadowBlockEntityDistance = clamp(render.irisShadowBlockEntityDistance, 24, 192);
         server.serverIoThreads = clamp(server.serverIoThreads, 0, 8);
     }
 
@@ -544,22 +579,28 @@ public final class LudicrousConfig {
                 fresh.save(configFile);
                 return fresh;
             }
-            boolean migratingFromV1 = loaded.schemaVersion < CURRENT_SCHEMA_VERSION;
+            int loadedSchema = loaded.schemaVersion;
             loaded.sanitize();
-            if (migratingFromV1) {
-                // Populate ONLY newly added v2 fields from the active preset so v1 ULTRA_SAFE stays safe
-                // and existing v1 manual edits are never wiped!
+            if (loadedSchema < CURRENT_SCHEMA_VERSION) {
                 LudicrousConfig template = createForPreset(
                     loaded.general.preset == PerformancePreset.CUSTOM ? PerformancePreset.BALANCED : loaded.general.preset,
                     autoRecommended
                 );
-                loaded.tick.environmentBiomeCache = template.tick.environmentBiomeCache;
-                loaded.memory.fastLightEngine = template.memory.fastLightEngine;
-                loaded.memory.fastWorldgenNoise = template.memory.fastWorldgenNoise;
-                loaded.culling.frustumCullBlockEntities = template.culling.frustumCullBlockEntities;
-                loaded.render.guiTextAndFontCache = template.render.guiTextAndFontCache;
-                loaded.render.entityShadowFastPath = template.render.entityShadowFastPath;
-                loaded.server.fastNetworkVarInt = template.server.fastNetworkVarInt;
+                if (loadedSchema < 2) {
+                    loaded.tick.environmentBiomeCache = template.tick.environmentBiomeCache;
+                    loaded.memory.fastLightEngine = template.memory.fastLightEngine;
+                    loaded.memory.fastWorldgenNoise = template.memory.fastWorldgenNoise;
+                    loaded.culling.frustumCullBlockEntities = template.culling.frustumCullBlockEntities;
+                    loaded.render.guiTextAndFontCache = template.render.guiTextAndFontCache;
+                    loaded.render.entityShadowFastPath = template.render.entityShadowFastPath;
+                    loaded.server.fastNetworkVarInt = template.server.fastNetworkVarInt;
+                }
+                if (loadedSchema < 3) {
+                    loaded.render.irisShadowTinyEntityDistance = template.render.irisShadowTinyEntityDistance;
+                    loaded.render.irisShadowBlockEntityDistance = template.render.irisShadowBlockEntityDistance;
+                    loaded.render.photonShaderOptimizer = template.render.photonShaderOptimizer;
+                    loaded.render.photonTurboMode = template.render.photonTurboMode;
+                }
                 loaded.save(configFile);
             } else if (loaded.general.preset != PerformancePreset.CUSTOM) {
                 loaded.syncPresetAfterManualEdit(autoRecommended);

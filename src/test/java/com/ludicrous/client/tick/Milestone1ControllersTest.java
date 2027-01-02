@@ -57,9 +57,9 @@ class Milestone1ControllersTest {
         // Explicit JVM -Dmax.bg.threads property takes precedence
         assertEquals(7, WorkerThreadGovernor.computeCap(7, intelMac, cfg, "7"));
 
-        // High-core desktop gets a generous 8-thread budget
+        // High-core 16-thread desktop (e.g. 9800X3D) gets a 12-thread worker budget (leaving 4 for render/server/driver)
         HardwareProfile desktop = HardwareDetector.detect("Windows 11", "amd64", 16, 8192, false, Set.of("iris"));
         LudicrousConfig desktopCfg = LudicrousConfig.createForPreset(PerformancePreset.DESKTOP, desktop.recommendedPreset());
-        assertEquals(8, WorkerThreadGovernor.computeCap(15, desktop, desktopCfg, null));
+        assertEquals(12, WorkerThreadGovernor.computeCap(15, desktop, desktopCfg, null));
     }
 }
